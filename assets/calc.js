@@ -1,0 +1,228 @@
+/*!
+ * 일당계산소 — 계산 엔진
+ * 작성: 일당계산소 (자체 작성, 외부 라이브러리 없음)
+ * 기준일: 2026-12-05
+ *
+ * 계산 근거
+ *  - 소득세법 제47조 제2항: 일용근로자 근로소득공제 1일 150,000원
+ *  - 소득세법 제129조 제1항 제4호: 일용근로자 원천징수세율 6%
+ *  - 소득세법 제59조 제2항: 일용근로자 근로소득세액공제 산출세액의 55%
+ *  - 소득세법 제86조 제1호: 원천징수세액 1,000원 미만 소액부징수
+ *  - 지방세법 제103조의13: 지방소득세 = 소득세의 10%
+ *  - 국세청 원천세과-240(2012.5.2.): 일괄지급 시 일별 세액을 계산해 합산
+ *  - 국세청 법인46013-343(1997.2.1.): 소액부징수는 지급 시점의 세액 합계 기준
+ *  - 고용보험법: 일용근로자도 적용, 근로자 부담 실업급여 0.9%(2022.7.1.~)
+ *  - 2026년 보험료율: 국민연금 9.5%(근로자 4.75%), 건강보험 7.19%(근로자 3.595%),
+ *    장기요양 0.9448%(건강보험료의 13.14%)
+ *  - 건설근로자공제회: 퇴직공제부금 일액 6,500원 → 8,700원(2026.4.1. 이후 입찰공고)
+ */
+(function (root) {
+  'use strict';
+
+  var RATES = {
+    baseDate: '2026-12-05',
+    taxYear: 2026,
+    dailyDeduction: 150000,     // 소득세법 §47② 일용근로자 1일 근로소득공제
+    smallAmountLimit: 1000,     // 소득세법 §86① 소액부징수 기준
+    pensionFloorMonthly: 410000 // 국민연금 기준소득월액 하한(2026.7.1.~2027.6.30.)
+  };
+
+  /* 퇴직공제 적립분(퇴직공제금 산정 대상). 부가금은 제외.
+   * 1998~2006 / 2007 / 2008~2017 / 2018~2020.5.26 / 2020.5.27~2026.3.31 / 2026.4.1.~
+   * 출처: 건설산업연구원 건설정책리뷰 2021-04, 고용노동부·국토교통부 2026.3.30. 발표 */
+  var TOEJIK_TIERS = [
+    { id: 'after2026', label: '2026년 4월 1일 이후 발주·입찰공고', unit: 8200, total: 8700, note: '부가금 500원 포함 총 8,700원' },
+    { id: 'from2020', label: '2020년 5월 27일 ~ 2026년 3월 31일', unit: 6200, total: 6500, note: '부가금 300원 포함 총 6,500원' },
+    { id: 'from2018', label: '2018년 ~ 2020년 5월 26일', unit: 4800, total: 5000, note: '부가금 200원 포함 총 5,000원' },
+    { id: 'from2008', label: '2008년 ~ 2017년', unit: 4000, total: 4000, note: '2012년 4월부터 부가금 200원 별도' },
+    { id: 'y2007', label: '2007년', unit: 3000, total: 3100, note: '부가금 100원 포함 총 3,100원' },
+    { id: 'from1998', label: '1998년 ~ 2006년', unit: 2000, total: 2100, note: '부가금 100원 포함 총 2,100원' }
+  ];
+
+  function num(value, fallback) {
+    if (value === null || value === undefined) return fallback;
+    var cleaned = String(value).replace(/[^0-9.\-]/g, '');
+    var n = parseFloat(cleaned);
+    if (!isFinite(n)) return fallback;
+    return n;
+  }
+
+  function clampInt(value, min, max, fallback) {
+    var n = Math.floor(num(value, fallback));
+    if (!isFinite(n)) return fallback;
+    if (n < min) return min;
+    if (n > max) return max;
+    return n;
+  }
+
+  function floorTo(value, unit) {
+    var u = unit || 1;
+    return Math.floor(value / u) * u;
+  }
+
+  /* 정수 비율 계산: 소수점 오차 없이 원 단위 미만을 버린다 */
+  function rate(amount, numerator, denominator) {
+    return Math.floor((amount * numerator) / denominator);
+  }
+
+  /* 일용근로소득: 하루치 소득세(원 단위 절사, 10원 단수는 지급 단위에서 처리)
+   * (일당 - 150,000) × 6% × (1 - 55%) = (일당 - 150,000) × 2.7% */
+  function incomeTaxPerDay(dayWage) {
+    var base = Math.max(0, dayWage - RATES.dailyDeduction);
+    return rate(base, 27, 1000);
+  }
+
+  /* 일용직 급여 계산
+   * opts = { dayWage, days, payMode:'daily'|'lump', incomeType:'employee'|'business33',
+   *          employmentInsurance:boolean, pensionHealth:boolean } */
+  function computePay(opts) {
+    var o = opts || {};
+    var dayWage = Math.max(0, Math.floor(num(o.dayWage, 0)));
+    var days = clampInt(o.days, 1, 31, 1);
+    var payMode = o.payMode === 'lump' ? 'lump' : 'daily';
+    var incomeType = o.incomeType === 'business33' ? 'business33' : 'employee';
+    var withEmployment = o.employmentInsurance !== false;
+    var withPensionHealth = !!o.pensionHealth && incomeType === 'employee';
+
+    var grossPerDay = dayWage;
+    var grossTotal = dayWage * days;
+
+    var result = {
+      dayWage: dayWage,
+      days: days,
+      grossPerDay: grossPerDay,
+      grossTotal: grossTotal,
+      incomeTax: 0,
+      localTax: 0,
+      employmentInsurance: 0,
+      nationalPension: 0,
+      healthInsurance: 0,
+      longTermCare: 0,
+      totalDeduction: 0,
+      netTotal: 0,
+      netPerDay: 0,
+      perDayTax: 0,
+      incomeType: incomeType,
+      payMode: payMode,
+      pensionBase: 0,
+      pensionFloorApplied: false,
+      notes: []
+    };
+
+    if (incomeType === 'business33') {
+      /* 사업소득 3.3% (소득세 3% + 지방소득세 0.3%) — 소액부징수 없음 */
+      result.incomeTax = floorTo(rate(grossTotal, 3, 100), 10);
+      result.localTax = floorTo(rate(result.incomeTax, 1, 10), 10);
+      result.perDayTax = floorTo(rate(result.incomeTax, 1, days), 1);
+      result.notes.push('사업소득(3.3%)은 소액부징수 규정이 적용되지 않아 일당이 낮아도 소득세가 원천징수됩니다. 다음 해 5월 종합소득세 신고에서 정산합니다.');
+      result.notes.push('사업소득으로 신고되면 근로자가 아니어서 이 계산기에서는 고용보험·퇴직공제를 반영하지 않습니다. 실제 계약 형태가 다르면 사업장에 소득 구분을 확인해 주세요.');
+    } else {
+      var perDay = incomeTaxPerDay(dayWage);
+      result.perDayTax = perDay;
+
+      if (payMode === 'daily') {
+        /* 매일 지급: 지급 건마다 10원 단수 처리 후 소액부징수 판정 */
+        var perPayment = floorTo(perDay, 10);
+        if (perPayment < RATES.smallAmountLimit) perPayment = 0;
+        result.incomeTax = perPayment * days;
+        result.localTax = perPayment > 0 ? floorTo(rate(perPayment, 1, 10), 10) * days : 0;
+
+        if (perDay > 0 && perPayment === 0) {
+          result.notes.push('일당 ' + formatWon(dayWage) + '원의 하루치 소득세는 ' + formatWon(perDay) +
+            '원으로 1,000원 미만이어서 소액부징수(소득세법 제86조)로 원천징수되지 않습니다.');
+        }
+      } else {
+        /* 일괄 지급: 일별 세액을 계산해 합산한 뒤 10원 단수 처리, 합계로 소액부징수 판정 */
+        var sum = floorTo(perDay * days, 10);
+        if (sum < RATES.smallAmountLimit) sum = 0;
+        result.incomeTax = sum;
+        result.localTax = sum > 0 ? floorTo(rate(sum, 1, 10), 10) : 0;
+
+        if (perDay > 0 && perDay < RATES.smallAmountLimit && result.incomeTax > 0) {
+          result.notes.push('하루치 소득세는 ' + formatWon(perDay) + '원이지만 ' + days +
+            '일분을 한꺼번에 지급하면 합계 ' + formatWon(result.incomeTax) +
+            '원이 되어 소득세가 원천징수됩니다(지급 시점 합계 기준).');
+        }
+        if (perDay > 0 && result.incomeTax === 0) {
+          result.notes.push(days + '일분을 합쳐도 소득세 합계가 1,000원 미만이라 소액부징수로 원천징수되지 않습니다.');
+        }
+      }
+    }
+
+    if (withEmployment && incomeType === 'employee') {
+      result.employmentInsurance = rate(grossTotal, 9, 1000);
+    }
+
+    if (withPensionHealth) {
+      var monthly = grossTotal; /* 한 사업장에서 이번 달 받는 보수로 보는 단순 가정 */
+      var base = Math.max(floorTo(monthly, 1000), RATES.pensionFloorMonthly);
+      result.pensionBase = base;
+      result.pensionFloorApplied = base > floorTo(monthly, 1000);
+      result.nationalPension = floorTo(rate(base, 475, 10000), 10);
+      result.healthInsurance = rate(monthly, 3595, 100000);
+      result.longTermCare = rate(result.healthInsurance, 1314, 10000);
+      result.notes.push('국민연금·건강보험은 1개월 이상 근로하면서 월 8일 이상(또는 월 60시간 이상) 일할 때 가입 대상입니다. 위 금액은 이번 달 보수 전액을 기준으로 한 추정치이며, 실제 고지는 사업장 신고 내용에 따릅니다.');
+      if (result.pensionFloorApplied) {
+        result.notes.push('이번 달 보수가 국민연금 기준소득월액 하한(41만 원)보다 낮아 하한을 적용했습니다.');
+      }
+    }
+
+    result.totalDeduction = result.incomeTax + result.localTax + result.employmentInsurance +
+      result.nationalPension + result.healthInsurance + result.longTermCare;
+    result.netTotal = Math.max(0, grossTotal - result.totalDeduction);
+    result.netPerDay = days > 0 ? Math.floor(result.netTotal / days) : 0;
+    result.healthTotal = result.healthInsurance + result.longTermCare;
+    return result;
+  }
+
+  /* 퇴직공제금 적립 원금
+   * opts = { days: { after2026: n, from2020: n, ... } } */
+  function computeToejik(opts) {
+    var o = opts || {};
+    var daysMap = o.days || {};
+    var totalDays = 0;
+    var principal = 0;
+    var rows = TOEJIK_TIERS.map(function (tier) {
+      var d = clampInt(daysMap[tier.id], 0, 100000, 0);
+      var amount = d * tier.unit;
+      totalDays += d;
+      principal += amount;
+      return { id: tier.id, label: tier.label, unit: tier.unit, days: d, amount: amount };
+    });
+    return {
+      rows: rows,
+      totalDays: totalDays,
+      principal: principal,
+      meets252: totalDays >= 252,
+      remaining: totalDays >= 252 ? 0 : 252 - totalDays,
+      progressPercent: Math.min(100, Math.round((totalDays / 252) * 1000) / 10)
+    };
+  }
+
+  /* 천 단위 구분 (Intl 없이) */
+  function formatWon(value) {
+    var n = Math.round(num(value, 0));
+    var neg = n < 0;
+    var s = String(Math.abs(n));
+    var out = '';
+    var count = 0;
+    for (var i = s.length - 1; i >= 0; i--) {
+      out = s.charAt(i) + out;
+      count++;
+      if (count % 3 === 0 && i > 0) out = ',' + out;
+    }
+    return (neg ? '-' : '') + out;
+  }
+
+  root.IldangCalc = {
+    RATES: RATES,
+    TOEJIK_TIERS: TOEJIK_TIERS,
+    num: num,
+    clampInt: clampInt,
+    floorTo: floorTo,
+    incomeTaxPerDay: incomeTaxPerDay,
+    computePay: computePay,
+    computeToejik: computeToejik,
+    formatWon: formatWon
+  };
+})(typeof window !== 'undefined' ? window : this);

@@ -1,0 +1,251 @@
+/*!
+ * 일당계산소 — 화면 연결 스크립트 (자체 작성)
+ * calc.js 의 계산 함수를 화면 요소에 연결합니다.
+ * renderIndex / renderToejik 는 요소 집합(document 같은 객체)을 받아 동작하므로
+ * 브라우저 없이도 같은 로직을 검증할 수 있습니다.
+ */
+(function (root) {
+  'use strict';
+
+  var Calc = root.IldangCalc;
+  if (!Calc) return;
+
+  function setText(el, text) {
+    if (el) el.textContent = text;
+  }
+
+  function addClass(el, name) {
+    if (el && el.classList && el.classList.add) el.classList.add(name);
+  }
+
+  function removeClass(el, name) {
+    if (el && el.classList && el.classList.remove) el.classList.remove(name);
+  }
+
+  function toggleClass(el, name, on) {
+    if (on) addClass(el, name); else removeClass(el, name);
+  }
+
+  function checkedValue(doc, name, fallback) {
+    var el = doc.querySelector ? doc.querySelector('input[name="' + name + '"]:checked') : null;
+    return el && el.value ? el.value : fallback;
+  }
+
+  function isChecked(el) {
+    return !!(el && el.checked);
+  }
+
+  function won(prefix) {
+    return function (n) { return prefix + Calc.formatWon(n) + '원'; };
+  }
+
+  /* ── 1. 일당 실수령액 계산기 ───────────────────────────── */
+  function renderIndex(doc) {
+    var els = {
+      dayWage: doc.getElementById('day-wage'),
+      days: doc.getElementById('days'),
+      employ: doc.getElementById('check-employ'),
+      pension: doc.getElementById('check-pension'),
+      net: doc.getElementById('result-net'),
+      perDay: doc.getElementById('result-perday'),
+      deductionTop: doc.getElementById('result-deduction-top'),
+      vGross: doc.getElementById('v-gross'),
+      vIncomeTax: doc.getElementById('v-income-tax'),
+      vLocalTax: doc.getElementById('v-local-tax'),
+      vEmploy: doc.getElementById('v-employ'),
+      vPension: doc.getElementById('v-pension'),
+      vHealth: doc.getElementById('v-health'),
+      vDeduction: doc.getElementById('v-deduction'),
+      vNet: doc.getElementById('v-net'),
+      notes: doc.getElementById('calc-notes'),
+      basis: doc.getElementById('result-basis')
+    };
+
+    var incomeType = checkedValue(doc, 'income-type', 'employee');
+    var payMode = checkedValue(doc, 'pay-mode', 'daily');
+    var r = Calc.computePay({
+      dayWage: els.dayWage ? els.dayWage.value : 0,
+      days: els.days ? els.days.value : 1,
+      payMode: payMode,
+      incomeType: incomeType,
+      employmentInsurance: isChecked(els.employ),
+      pensionHealth: isChecked(els.pension)
+    });
+
+    /* 사업소득 3.3%는 근로자가 아니므로 보험 공제 항목을 잠근다 */
+    var isBusiness = incomeType === 'business33';
+    if (els.employ) {
+      els.employ.disabled = isBusiness;
+      toggleClass(els.employ.parentNode, 'is-off', isBusiness);
+    }
+    if (els.pension) {
+      els.pension.disabled = isBusiness;
+      toggleClass(els.pension.parentNode, 'is-off', isBusiness);
+    }
+
+    setText(els.net, Calc.formatWon(r.netTotal) + '원');
+    setText(els.perDay, Calc.formatWon(r.netPerDay) + '원');
+    setText(els.deductionTop, Calc.formatWon(r.totalDeduction) + '원');
+    setText(els.vGross, Calc.formatWon(r.grossTotal) + '원');
+    setText(els.vIncomeTax, Calc.formatWon(r.incomeTax) + '원');
+    setText(els.vLocalTax, Calc.formatWon(r.localTax) + '원');
+    setText(els.vEmploy, Calc.formatWon(r.employmentInsurance) + '원');
+    setText(els.vPension, Calc.formatWon(r.nationalPension) + '원');
+    setText(els.vHealth, Calc.formatWon(r.healthTotal) + '원');
+    setText(els.vDeduction, Calc.formatWon(r.totalDeduction) + '원');
+    setText(els.vNet, Calc.formatWon(r.netTotal) + '원');
+
+    setText(els.basis,
+      '일당 ' + Calc.formatWon(r.dayWage) + '원 × ' + r.days + '일 · ' +
+      (incomeType === 'business33' ? '사업소득 3.3%' : '일용근로소득') + ' · ' +
+      (payMode === 'lump' ? '한꺼번에 지급' : '매일 지급'));
+
+    /* 0원 행은 흐리게 */
+    dimZero(els.vIncomeTax, r.incomeTax);
+    dimZero(els.vLocalTax, r.localTax);
+    dimZero(els.vEmploy, r.employmentInsurance);
+    dimZero(els.vPension, r.nationalPension);
+    dimZero(els.vHealth, r.healthTotal);
+
+    /* 안내 문구 */
+    if (els.notes) {
+      els.notes.innerHTML = '';
+      for (var i = 0; i < r.notes.length; i++) {
+        var li = doc.createElement('li');
+        li.textContent = r.notes[i];
+        if (i === 0 && r.notes[i].indexOf('소액부징수') >= 0) li.className = 'warn';
+        els.notes.appendChild(li);
+      }
+    }
+    return r;
+  }
+
+  function dimZero(valueEl, amount) {
+    if (!valueEl) return;
+    var row = valueEl.parentNode;
+    if (!row) return;
+    if (amount === 0) addClass(row, 'is-zero');
+    else removeClass(row, 'is-zero');
+  }
+
+  function initIndex(doc) {
+    var ids = ['day-wage', 'days', 'check-employ', 'check-pension'];
+    var watched = [];
+    for (var i = 0; i < ids.length; i++) {
+      var el = doc.getElementById(ids[i]);
+      if (el) watched.push(el);
+    }
+    var radios = doc.querySelectorAll ? doc.querySelectorAll('input[name="pay-mode"], input[name="income-type"]') : [];
+    for (var j = 0; j < radios.length; j++) watched.push(radios[j]);
+
+    function update() { renderIndex(doc); }
+
+    for (var k = 0; k < watched.length; k++) {
+      if (!watched[k].addEventListener) continue;
+      var type = watched[k].type;
+      var eventName = (type === 'checkbox' || type === 'radio') ? 'change' : 'input';
+      watched[k].addEventListener(eventName, update);
+      watched[k].addEventListener((eventName === 'input') ? 'change' : 'input', update);
+    }
+    update();
+  }
+
+  /* ── 2. 퇴직공제금 계산기 ─────────────────────────────── */
+  function renderToejik(doc) {
+    var daysMap = {};
+    for (var i = 0; i < Calc.TOEJIK_TIERS.length; i++) {
+      var tier = Calc.TOEJIK_TIERS[i];
+      var input = doc.getElementById('t-' + tier.id);
+      daysMap[tier.id] = input ? input.value : 0;
+    }
+    var r = Calc.computeToejik({ days: daysMap });
+
+    setText(doc.getElementById('t-principal'), Calc.formatWon(r.principal) + '원');
+    setText(doc.getElementById('t-days'), Calc.formatWon(r.totalDays) + '일');
+    setText(doc.getElementById('t-progress-label'), r.progressPercent + '%');
+
+    var bar = doc.getElementById('t-progress');
+    if (bar && bar.style) bar.style.width = r.progressPercent + '%';
+
+    var status = doc.getElementById('t-status');
+    if (status) {
+      if (r.totalDays === 0) {
+        status.textContent = '근무일수를 입력하면 252일 요건 충족 여부를 바로 확인합니다.';
+        removeClass(status, 'ok');
+      } else if (r.meets252) {
+        status.textContent = '적립일수 ' + Calc.formatWon(r.totalDays) + '일로 252일 요건을 충족했습니다. 건설업에서 완전히 퇴직하거나 만 60세가 되면 신청할 수 있습니다.';
+        addClass(status, 'ok');
+      } else {
+        status.textContent = '252일까지 ' + Calc.formatWon(r.remaining) + '일 남았습니다. 252일을 채우지 못하면 만 65세 이상이거나 사망한 경우에만 청구할 수 있습니다.';
+        removeClass(status, 'ok');
+      }
+    }
+
+    /* 구간별 내역 */
+    var table = doc.getElementById('t-breakdown');
+    if (table && doc.createElement) {
+      if (table.tBodies && table.tBodies[0]) {
+        table.removeChild(table.tBodies[0]);
+      }
+      var tbody = doc.createElement('tbody');
+      for (var j = 0; j < r.rows.length; j++) {
+        var row = r.rows[j];
+        if (row.days === 0) continue;
+        var tr = doc.createElement('tr');
+        var th = doc.createElement('th');
+        th.textContent = row.label;
+        var tdDays = doc.createElement('td');
+        tdDays.textContent = Calc.formatWon(row.days) + '일';
+        var tdUnit = doc.createElement('td');
+        tdUnit.textContent = Calc.formatWon(row.unit) + '원';
+        var tdAmount = doc.createElement('td');
+        tdAmount.textContent = Calc.formatWon(row.amount) + '원';
+        tr.appendChild(th);
+        tr.appendChild(tdDays);
+        tr.appendChild(tdUnit);
+        tr.appendChild(tdAmount);
+        tbody.appendChild(tr);
+      }
+      if (r.rows.every(function (x) { return x.days === 0; })) {
+        var tr2 = doc.createElement('tr');
+        var th2 = doc.createElement('th');
+        th2.textContent = '근무일수를 입력해 주세요';
+        th2.colSpan = 4;
+        tr2.appendChild(th2);
+        tbody.appendChild(tr2);
+      }
+      table.appendChild(tbody);
+    }
+    return r;
+  }
+
+  function initToejik(doc) {
+    for (var i = 0; i < Calc.TOEJIK_TIERS.length; i++) {
+      var el = doc.getElementById('t-' + Calc.TOEJIK_TIERS[i].id);
+      if (el && el.addEventListener) {
+        el.addEventListener('input', function () { renderToejik(doc); });
+        el.addEventListener('change', function () { renderToejik(doc); });
+      }
+    }
+    renderToejik(doc);
+  }
+
+  function init(doc) {
+    doc = doc || root.document;
+    if (!doc || !doc.getElementById) return;
+    if (doc.getElementById('calc-index')) initIndex(doc);
+    if (doc.getElementById('calc-toejik')) initToejik(doc);
+  }
+
+  root.IldangApp = {
+    renderIndex: renderIndex,
+    initIndex: initIndex,
+    renderToejik: renderToejik,
+    initToejik: initToejik,
+    init: init
+  };
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', function () { init(document); });
+  }
+})(typeof window !== 'undefined' ? window : this);
