@@ -381,11 +381,12 @@ input[type="number"] { -moz-appearance: textfield; }
   margin: 4px 0 16px;
 }
 .presets-label {
+  flex: 1 0 100%;
   font-size: .8rem;
   font-weight: 700;
   color: var(--ink-mute);
   letter-spacing: .02em;
-  margin-right: 2px;
+  margin-bottom: 2px;
 }
 .preset {
   flex: 1 1 130px;
