@@ -199,6 +199,15 @@
     };
   }
 
+  /* 계산 결과 한 줄 요약 — 결과 복사·공유용 */
+  function summaryText(r) {
+    if (!r) return '';
+    var mode = r.incomeType === 'business33' ? '사업소득 3.3%' : '일용근로소득';
+    var pay = r.payMode === 'lump' ? '한꺼번에 지급' : '매일 지급';
+    return '일당 ' + formatWon(r.dayWage) + '원 × ' + r.days + '일 · ' + mode + ' · ' + pay +
+      ' → 실수령 ' + formatWon(r.netTotal) + '원 (공제 ' + formatWon(r.totalDeduction) + '원)';
+  }
+
   /* 천 단위 구분 (Intl 없이) */
   function formatWon(value) {
     var n = Math.round(num(value, 0));
@@ -223,6 +232,7 @@
     incomeTaxPerDay: incomeTaxPerDay,
     computePay: computePay,
     computeToejik: computeToejik,
+    summaryText: summaryText,
     formatWon: formatWon
   };
 })(typeof window !== 'undefined' ? window : this);

@@ -371,6 +371,96 @@ input[type="number"] { -moz-appearance: textfield; }
   overflow: hidden;
   background: var(--bg);
 }
+
+/* 빠른 선택 프리셋 — 모바일에서도 48px 높이 터치 영역 */
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+.presets-label {
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--ink-mute);
+  letter-spacing: .02em;
+  margin-right: 2px;
+}
+.preset {
+  flex: 1 1 130px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: .9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .12s ease, background .12s ease;
+}
+.preset small {
+  display: block;
+  font-weight: 500;
+  font-size: .72rem;
+  color: var(--ink-mute);
+}
+.preset:hover { border-color: var(--brand); }
+.preset:active { background: var(--brand-soft); }
+.preset:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+
+/* 월 20일 환산·결과 복사 */
+.monthly { margin: 6px 0 0; }
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.btn-copy {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--brand-deep);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-copy:hover { border-color: var(--brand); }
+.btn-copy:active { background: var(--brand-soft); }
+.btn-copy:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+.copy-status { font-size: .82rem; color: var(--ink-mute); }
+
+/* 상단 바로가기 — 긴 페이지에서 원하는 표·FAQ로 바로 이동 */
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.jump a {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--ink-soft);
+  font-size: .85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.jump a:hover { border-color: var(--brand); color: var(--brand-deep); }
+.jump a:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
 .result-top {
   background: var(--brand);
   color: #fff;

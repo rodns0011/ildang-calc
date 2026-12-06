@@ -39,6 +39,9 @@
     return function (n) { return prefix + Calc.formatWon(n) + '원'; };
   }
 
+  /* 마지막 계산 결과 — 결과 복사에 사용 */
+  var lastResult = null;
+
   /* ── 1. 일당 실수령액 계산기 ───────────────────────────── */
   function renderIndex(doc) {
     var els = {
@@ -58,7 +61,8 @@
       vDeduction: doc.getElementById('v-deduction'),
       vNet: doc.getElementById('v-net'),
       notes: doc.getElementById('calc-notes'),
-      basis: doc.getElementById('result-basis')
+      basis: doc.getElementById('result-basis'),
+      monthly: doc.getElementById('result-monthly')
     };
 
     var incomeType = checkedValue(doc, 'income-type', 'employee');
@@ -100,6 +104,27 @@
       (incomeType === 'business33' ? '사업소득 3.3%' : '일용근로소득') + ' · ' +
       (payMode === 'lump' ? '한꺼번에 지급' : '매일 지급'));
 
+    lastResult = r;
+
+    /* 월 20일 환산 — 일당을 월 소득 감각으로 비교 */
+    if (els.monthly) {
+      if (r.dayWage > 0) {
+        var m = Calc.computePay({
+          dayWage: r.dayWage,
+          days: 20,
+          payMode: 'lump',
+          incomeType: incomeType,
+          employmentInsurance: isChecked(els.employ),
+          pensionHealth: isChecked(els.pension)
+        });
+        setText(els.monthly,
+          '월 20일 일하면 실수령 ' + Calc.formatWon(m.netTotal) +
+          '원 (한꺼번에 지급 기준, 월 소득 ' + Calc.formatWon(m.grossTotal) + '원)');
+      } else {
+        setText(els.monthly, '일당을 입력하면 월 20일 기준 실수령액도 함께 계산합니다.');
+      }
+    }
+
     /* 0원 행은 흐리게 */
     dimZero(els.vIncomeTax, r.incomeTax);
     dimZero(els.vLocalTax, r.localTax);
@@ -118,6 +143,35 @@
       }
     }
     return r;
+  }
+
+  /* 빠른 선택 버튼 — 일당을 한 번에 지정 */
+  function applyPreset(doc, value) {
+    var input = doc.getElementById('day-wage');
+    if (!input) return null;
+    input.value = String(value);
+    return renderIndex(doc);
+  }
+
+  /* 결과 한 줄을 클립보드로 복사 */
+  function copyResult(doc) {
+    var status = doc.getElementById('copy-status');
+    if (!lastResult) {
+      setText(status, '먼저 일당을 입력해 주세요.');
+      return '';
+    }
+    var text = Calc.summaryText(lastResult);
+    var nav = root.navigator;
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      nav.clipboard.writeText(text).then(function () {
+        setText(status, '복사했습니다.');
+      }, function () {
+        setText(status, '복사하지 못했습니다. 결과 문구를 직접 선택해 주세요.');
+      });
+    } else {
+      setText(status, '브라우저가 복사를 지원하지 않습니다. 결과 문구를 직접 선택해 주세요.');
+    }
+    return text;
   }
 
   function dimZero(valueEl, amount) {
@@ -139,6 +193,24 @@
     for (var j = 0; j < radios.length; j++) watched.push(radios[j]);
 
     function update() { renderIndex(doc); }
+
+    /* 빠른 선택 버튼 */
+    var presets = doc.querySelectorAll ? doc.querySelectorAll('[data-wage]') : [];
+    for (var p = 0; p < presets.length; p++) {
+      (function (btn) {
+        if (!btn.addEventListener) return;
+        btn.addEventListener('click', function () {
+          var v = btn.getAttribute ? btn.getAttribute('data-wage') : btn.dataset && btn.dataset.wage;
+          applyPreset(doc, v);
+        });
+      })(presets[p]);
+    }
+
+    /* 결과 복사 */
+    var copyBtn = doc.getElementById('copy-result');
+    if (copyBtn && copyBtn.addEventListener) {
+      copyBtn.addEventListener('click', function () { copyResult(doc); });
+    }
 
     for (var k = 0; k < watched.length; k++) {
       if (!watched[k].addEventListener) continue;
@@ -242,6 +314,9 @@
     initIndex: initIndex,
     renderToejik: renderToejik,
     initToejik: initToejik,
+    applyPreset: applyPreset,
+    copyResult: copyResult,
+    lastResult: function () { return lastResult; },
     init: init
   };
 
