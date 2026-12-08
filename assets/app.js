@@ -302,11 +302,88 @@
     renderToejik(doc);
   }
 
+  /* ── 3. 4대보험료 계산기 ───────────────────────────────── */
+  function renderInsurance(doc) {
+    var wageEl = doc.getElementById('ins-wage');
+    var enrolledEl = doc.getElementById('ins-enrolled');
+    var r = Calc.computeInsurance({
+      monthlyWage: wageEl ? wageEl.value : 0,
+      insured: enrolledEl ? isChecked(enrolledEl) : true,
+      employmentInsurance: true
+    });
+
+    setText(doc.getElementById('ins-total'), Calc.formatWon(r.totalDeduction) + '원');
+    setText(doc.getElementById('ins-net'), Calc.formatWon(r.net) + '원');
+    setText(doc.getElementById('ins-rate'), r.monthlyWage > 0 ? r.effectiveRate + '%' : '0%');
+    setText(doc.getElementById('v-ins-pension'), Calc.formatWon(r.nationalPension) + '원');
+    setText(doc.getElementById('v-ins-health'), Calc.formatWon(r.healthInsurance) + '원');
+    setText(doc.getElementById('v-ins-ltc'), Calc.formatWon(r.longTermCare) + '원');
+    setText(doc.getElementById('v-ins-employ'), Calc.formatWon(r.employment) + '원');
+    setText(doc.getElementById('v-ins-total'), Calc.formatWon(r.totalDeduction) + '원');
+    setText(doc.getElementById('v-ins-net'), Calc.formatWon(r.net) + '원');
+
+    var basis = doc.getElementById('ins-basis');
+    if (basis) {
+      if (r.monthlyWage > 0) {
+        basis.textContent = '월 보수 ' + Calc.formatWon(r.monthlyWage) + '원 · ' +
+          (r.insured ? '국민연금·건강보험 가입' : '국민연금·건강보험 미가입') + ' · 고용보험 포함' +
+          (r.insured ? ' · 국민연금 기준소득월액 ' + Calc.formatWon(r.pensionBase) + '원' : '');
+      } else {
+        basis.textContent = '월 보수를 입력하면 4대보험료와 공제 후 금액을 계산합니다.';
+      }
+    }
+
+    dimZero(doc.getElementById('v-ins-pension'), r.nationalPension);
+    dimZero(doc.getElementById('v-ins-health'), r.healthInsurance);
+    dimZero(doc.getElementById('v-ins-ltc'), r.longTermCare);
+    dimZero(doc.getElementById('v-ins-employ'), r.employment);
+
+    var notes = doc.getElementById('ins-notes');
+    if (notes) {
+      notes.innerHTML = '';
+      for (var i = 0; i < r.notes.length; i++) {
+        var li = doc.createElement('li');
+        li.textContent = r.notes[i];
+        notes.appendChild(li);
+      }
+    }
+    return r;
+  }
+
+  function initInsurance(doc) {
+    var watched = [];
+    var wage = doc.getElementById('ins-wage');
+    var enrolled = doc.getElementById('ins-enrolled');
+    if (wage) watched.push(wage);
+    if (enrolled) watched.push(enrolled);
+
+    var presets = doc.querySelectorAll ? doc.querySelectorAll('[data-ins-wage]') : [];
+    for (var p = 0; p < presets.length; p++) {
+      (function (btn) {
+        if (!btn.addEventListener) return;
+        btn.addEventListener('click', function () {
+          var v = btn.getAttribute ? btn.getAttribute('data-ins-wage') : btn.dataset && btn.dataset.insWage;
+          if (wage) { wage.value = String(v); }
+          renderInsurance(doc);
+        });
+      })(presets[p]);
+    }
+
+    for (var k = 0; k < watched.length; k++) {
+      if (!watched[k].addEventListener) continue;
+      var eventName = (watched[k].type === 'checkbox') ? 'change' : 'input';
+      watched[k].addEventListener(eventName, function () { renderInsurance(doc); });
+      watched[k].addEventListener((eventName === 'input') ? 'change' : 'input', function () { renderInsurance(doc); });
+    }
+    renderInsurance(doc);
+  }
+
   function init(doc) {
     doc = doc || root.document;
     if (!doc || !doc.getElementById) return;
     if (doc.getElementById('calc-index')) initIndex(doc);
     if (doc.getElementById('calc-toejik')) initToejik(doc);
+    if (doc.getElementById('calc-insurance')) initInsurance(doc);
   }
 
   root.IldangApp = {
@@ -314,6 +391,8 @@
     initIndex: initIndex,
     renderToejik: renderToejik,
     initToejik: initToejik,
+    renderInsurance: renderInsurance,
+    initInsurance: initInsurance,
     applyPreset: applyPreset,
     copyResult: copyResult,
     lastResult: function () { return lastResult; },

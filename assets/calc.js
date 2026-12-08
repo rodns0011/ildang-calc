@@ -20,11 +20,22 @@
   'use strict';
 
   var RATES = {
-    baseDate: '2026-12-05',
+    baseDate: '2026-12-08',
     taxYear: 2026,
     dailyDeduction: 150000,     // 소득세법 §47② 일용근로자 1일 근로소득공제
     smallAmountLimit: 1000,     // 소득세법 §86① 소액부징수 기준
-    pensionFloorMonthly: 410000 // 국민연금 기준소득월액 하한(2026.7.1.~2027.6.30.)
+    pensionFloorMonthly: 410000, // 국민연금 기준소득월액 하한(2026.7.1.~2027.6.30.)
+    /* 4대보험(사업장가입자 근로자 부담) — 2026년 요율
+     *  국민연금 9.5%(근로자 4.75%): 국민연금법 부칙(법률 제20903호)
+     *  건강보험 7.19%(근로자 3.595%): 국민건강보험법 시행령 §44, 보건복지부 2025.8.28. 결정
+     *  장기요양 0.9448%(건강보험료의 13.14%): 노인장기요양보험법 시행령 §4
+     *  고용보험 실업급여 1.8%(근로자 0.9%): 보험료징수법 시행령 §12
+     *  건강보험 보수월액 하한 280,667원(월 보험료 20,160원), 상한 127,725,731원
+     *  출처: 4대사회보험 정보연계센터 2026년 기준 고시 */
+    healthFloorMonthly: 280667,
+    healthCeilingMonthly: 127725731,
+    pensionCeilingMonthly: 6590000,
+    insuranceBaseDate: '2026-12-08'
   };
 
   /* 퇴직공제 적립분(퇴직공제금 산정 대상). 부가금은 제외.
@@ -175,6 +186,95 @@
     return result;
   }
 
+  /* 4대보험료(사업장가입자 근로자 부담) — 2026년 요율
+   * opts = { monthlyWage, insured:boolean(국민연금·건강보험 가입), employmentInsurance:boolean }
+   *  - 국민연금: 기준소득월액(천원 미만 절사, 41만~659만원) × 4.75%, 10원 미만 절사
+   *  - 건강보험: 보수월액(하한 280,667원·상한 127,725,731원) × 3.595%, 10원 미만 절사
+   *  - 장기요양: 건강보험료 × 13.14%(=0.9448%/7.19%), 10원 미만 절사
+   *  - 고용보험: 보수월액 × 0.9%, 10원 미만 절사 (일용근로자도 하루만 일해도 적용)
+   */
+  function computeInsurance(opts) {
+    var o = opts || {};
+    var monthly = Math.max(0, Math.floor(num(o.monthlyWage, 0)));
+    var insured = o.insured !== false;
+    var withEmployment = o.employmentInsurance !== false;
+    var r = {
+      monthlyWage: monthly,
+      insured: insured,
+      employmentInsurance: false,
+      pensionBase: 0,
+      pensionFloorApplied: false,
+      pensionCeilingApplied: false,
+      nationalPension: 0,
+      healthBase: 0,
+      healthFloorApplied: false,
+      healthInsurance: 0,
+      longTermCare: 0,
+      employment: 0,
+      totalDeduction: 0,
+      net: 0,
+      effectiveRate: 0,
+      notes: []
+    };
+    if (monthly <= 0) return r;
+
+    if (withEmployment) {
+      r.employmentInsurance = true;
+      r.employment = floorTo(rate(monthly, 9, 1000), 10);
+    }
+
+    if (insured) {
+      var base = floorTo(monthly, 1000);
+      if (base < RATES.pensionFloorMonthly) {
+        base = RATES.pensionFloorMonthly;
+        r.pensionFloorApplied = true;
+      }
+      if (base > RATES.pensionCeilingMonthly) {
+        base = RATES.pensionCeilingMonthly;
+        r.pensionCeilingApplied = true;
+      }
+      r.pensionBase = base;
+      r.nationalPension = floorTo(rate(base, 475, 10000), 10);
+
+      var hbase = monthly;
+      if (hbase < RATES.healthFloorMonthly) {
+        hbase = RATES.healthFloorMonthly;
+        r.healthFloorApplied = true;
+      }
+      if (hbase > RATES.healthCeilingMonthly) hbase = RATES.healthCeilingMonthly;
+      r.healthBase = hbase;
+      r.healthInsurance = floorTo(rate(hbase, 3595, 100000), 10);
+      r.longTermCare = floorTo(rate(r.healthInsurance, 1314, 10000), 10);
+
+      if (r.pensionFloorApplied) {
+        r.notes.push('월 보수가 국민연금 기준소득월액 하한(41만 원)보다 낮아 하한을 적용했습니다. 2026.7.1.~2027.6.30. 기준입니다.');
+      }
+      if (r.pensionCeilingApplied) {
+        r.notes.push('월 보수가 국민연금 기준소득월액 상한(659만 원)을 넘어 상한을 적용했습니다.');
+      }
+      if (r.healthFloorApplied) {
+        r.notes.push('월 보수가 건강보험 보수월액 하한(280,667원)보다 낮아 하한을 적용했습니다. 이때 월 보험료는 근로자 10,080원입니다.');
+      }
+    } else {
+      r.notes.push('국민연금·건강보험에 가입되지 않은 경우로 계산했습니다. 월 8일 이상 근무 등 가입 요건을 채우면 가입 대상이 될 수 있습니다.');
+    }
+
+    r.totalDeduction = r.nationalPension + r.healthInsurance + r.longTermCare + r.employment;
+    r.net = Math.max(0, monthly - r.totalDeduction);
+    r.effectiveRate = monthly > 0 ? Math.round((r.totalDeduction / monthly) * 1000) / 10 : 0;
+    return r;
+  }
+
+  /* 4대보험 계산 결과 한 줄 요약 */
+  function insuranceSummaryText(r) {
+    if (!r || !r.monthlyWage) return '';
+    return '월 보수 ' + formatWon(r.monthlyWage) + '원 · ' +
+      (r.insured ? '국민연금·건강보험 가입' : '국민연금·건강보험 미가입') +
+      (r.employmentInsurance ? ' · 고용보험 포함' : '') +
+      ' → 근로자 부담 ' + formatWon(r.totalDeduction) + '원 (공제 후 ' +
+      formatWon(r.net) + '원, 실효 ' + r.effectiveRate + '%)';
+  }
+
   /* 퇴직공제금 적립 원금
    * opts = { days: { after2026: n, from2020: n, ... } } */
   function computeToejik(opts) {
@@ -231,6 +331,8 @@
     floorTo: floorTo,
     incomeTaxPerDay: incomeTaxPerDay,
     computePay: computePay,
+    computeInsurance: computeInsurance,
+    insuranceSummaryText: insuranceSummaryText,
     computeToejik: computeToejik,
     summaryText: summaryText,
     formatWon: formatWon
