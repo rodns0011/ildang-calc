@@ -308,6 +308,57 @@
       ' → 실수령 ' + formatWon(r.netTotal) + '원 (공제 ' + formatWon(r.totalDeduction) + '원)';
   }
 
+  /* 결과를 링크로 공유하기 위한 주소 파라미터 (?w=200000&d=5&p=lump&t=employee&e=1&n=0) */
+  function resultParams(r, opts) {
+    if (!r) return '';
+    var o = opts || {};
+    var employ = (o.employmentInsurance === undefined) ? true : !!o.employmentInsurance;
+    var pension = !!o.pensionHealth;
+    var parts = [
+      'w=' + clampInt(r.dayWage, 0, 10000000, 0),
+      'd=' + clampInt(r.days, 1, 31, 1),
+      'p=' + (r.payMode === 'lump' ? 'lump' : 'daily'),
+      't=' + (r.incomeType === 'business33' ? 'business33' : 'employee'),
+      'e=' + (employ ? 1 : 0),
+      'n=' + (pension ? 1 : 0)
+    ];
+    return parts.join('&');
+  }
+
+  /* 공유받은 링크의 파라미터를 입력값으로 되돌린다. 일당이 없으면 null */
+  function parseParams(search) {
+    var q = String(search || '');
+    var at = q.indexOf('?');
+    if (at >= 0) q = q.slice(at + 1);
+    at = q.indexOf('#');
+    if (at >= 0) q = q.slice(0, at);
+    if (!q) return null;
+
+    var map = {};
+    var pairs = q.split('&');
+    for (var i = 0; i < pairs.length; i++) {
+      if (!pairs[i]) continue;
+      var eq = pairs[i].indexOf('=');
+      if (eq < 0) continue;
+      var key = decodeURIComponent(pairs[i].slice(0, eq));
+      var val = decodeURIComponent(pairs[i].slice(eq + 1));
+      map[key] = val;
+    }
+
+    if (map.w === undefined || map.w === '') return null;
+    var wage = num(map.w, NaN);
+    if (isNaN(wage) || wage < 0) return null;
+
+    return {
+      dayWage: clampInt(wage, 0, 10000000, 0),
+      days: clampInt(map.d, 1, 31, 1),
+      payMode: map.p === 'lump' ? 'lump' : 'daily',
+      incomeType: map.t === 'business33' ? 'business33' : 'employee',
+      employmentInsurance: map.e !== '0',
+      pensionHealth: map.n === '1'
+    };
+  }
+
   /* 천 단위 구분 (Intl 없이) */
   function formatWon(value) {
     var n = Math.round(num(value, 0));
@@ -335,6 +386,8 @@
     insuranceSummaryText: insuranceSummaryText,
     computeToejik: computeToejik,
     summaryText: summaryText,
+    resultParams: resultParams,
+    parseParams: parseParams,
     formatWon: formatWon
   };
 })(typeof window !== 'undefined' ? window : this);

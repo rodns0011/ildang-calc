@@ -442,6 +442,20 @@ input[type="number"] { -moz-appearance: textfield; }
 .btn-copy:active { background: var(--brand-soft); }
 .btn-copy:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
 .copy-status { font-size: .82rem; color: var(--ink-mute); }
+.btn-share {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-share:hover { background: var(--brand-deep); border-color: var(--brand-deep); }
+.btn-share:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
 
 /* 상단 바로가기 — 긴 페이지에서 원하는 표·FAQ로 바로 이동 */
 .jump {
@@ -708,14 +722,16 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 
 /* ── 좁은 화면 보정 ─────────────────────────────────── */
 @media (max-width: 560px) {
-  .header-inner { padding: 8px 14px; gap: 8px; flex-wrap: nowrap; }
-  .brand { font-size: .95rem; gap: 7px; flex: 1 1 auto; min-width: 0; }
+  .header-inner { padding: 7px 14px 4px; gap: 2px; flex-wrap: wrap; }
+  .brand { font-size: .95rem; gap: 7px; flex: 0 0 100%; white-space: nowrap; }
   .brand svg { width: 22px; height: 22px; flex: 0 0 auto; }
   .brand small { display: none; }
   .site-nav {
     font-size: .82rem;
-    gap: 0;
-    flex: 0 0 auto;
+    gap: 2px;
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;

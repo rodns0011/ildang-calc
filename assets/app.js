@@ -41,6 +41,63 @@
 
   /* 마지막 계산 결과 — 결과 복사에 사용 */
   var lastResult = null;
+  var lastOpts = { employmentInsurance: true, pensionHealth: false };
+
+  /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
+  function currentOpts(doc) {
+    return {
+      employmentInsurance: isChecked(doc.getElementById('check-employ')),
+      pensionHealth: isChecked(doc.getElementById('check-pension'))
+    };
+  }
+
+  /* 주소창의 ?w=..&d=.. 를 읽어 입력값으로 되돌린다 (공유받은 링크) */
+  function applyUrlParams(doc) {
+    var loc = root.location;
+    var parsed = Calc.parseParams(loc && loc.search ? loc.search : '');
+    if (!parsed) return null;
+
+    var wage = doc.getElementById('day-wage');
+    var days = doc.getElementById('days');
+    if (wage) wage.value = String(parsed.dayWage);
+    if (days) days.value = String(parsed.days);
+
+    var employ = doc.getElementById('check-employ');
+    var pension = doc.getElementById('check-pension');
+    if (employ) employ.checked = parsed.employmentInsurance;
+    if (pension) pension.checked = parsed.pensionHealth;
+
+    var payRadio = doc.querySelector ? doc.querySelector('input[name="pay-mode"][value="' + parsed.payMode + '"]') : null;
+    if (payRadio) payRadio.checked = true;
+    var typeRadio = doc.querySelector ? doc.querySelector('input[name="income-type"][value="' + parsed.incomeType + '"]') : null;
+    if (typeRadio) typeRadio.checked = true;
+
+    return parsed;
+  }
+
+  /* 주소창을 지금 계산 결과로 맞춘다 — 그 주소를 복사·공유하면 같은 결과가 열린다 */
+  function syncUrl(doc, r) {
+    var loc = root.location;
+    var hist = root.history;
+    if (!loc || !hist || !hist.replaceState || !r) return '';
+    var query = Calc.resultParams(r, currentOpts(doc));
+    var url = loc.pathname + (query ? '?' + query : '');
+    try {
+      hist.replaceState(null, '', url);
+    } catch (e) {
+      return '';
+    }
+    return url;
+  }
+
+  function shareUrl(r, opts) {
+    var loc = root.location;
+    if (!loc) return '';
+    var origin = loc.origin || ((loc.protocol || 'https:') + '//' + (loc.host || 'rodns0011.github.io'));
+    var path = loc.pathname || '/ildang-calc/';
+    var query = Calc.resultParams(r, opts);
+    return origin + path + (query ? '?' + query : '');
+  }
 
   /* ── 1. 일당 실수령액 계산기 ───────────────────────────── */
   function renderIndex(doc) {
@@ -105,6 +162,8 @@
       (payMode === 'lump' ? '한꺼번에 지급' : '매일 지급'));
 
     lastResult = r;
+    lastOpts = currentOpts(doc);
+    syncUrl(doc, r);
 
     /* 월 20일 환산 — 일당을 월 소득 감각으로 비교 */
     if (els.monthly) {
@@ -166,10 +225,14 @@
       nav.clipboard.writeText(text).then(function () {
         setText(status, '복사했습니다.');
       }, function () {
-        setText(status, '복사하지 못했습니다. 결과 문구를 직접 선택해 주세요.');
+        setText(status, fallbackCopy(doc, text)
+          ? '복사했습니다.'
+          : '복사하지 못했습니다. 결과 문구를 직접 선택해 주세요.');
       });
     } else {
-      setText(status, '브라우저가 복사를 지원하지 않습니다. 결과 문구를 직접 선택해 주세요.');
+      setText(status, fallbackCopy(doc, text)
+        ? '복사했습니다.'
+        : '브라우저가 복사를 지원하지 않습니다. 결과 문구를 직접 선택해 주세요.');
     }
     return text;
   }
@@ -180,6 +243,69 @@
     if (!row) return;
     if (amount === 0) addClass(row, 'is-zero');
     else removeClass(row, 'is-zero');
+  }
+
+  /* 클립보드 API가 막힌 브라우저를 위한 예전식 복사 */
+  function fallbackCopy(doc, text) {
+    if (!doc || !doc.createElement) return false;
+    var area = doc.createElement('textarea');
+    if (!area) return false;
+    area.value = text;
+    if (area.setAttribute) area.setAttribute('readonly', '');
+    if (area.style) {
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+    }
+    if (!doc.body || !doc.body.appendChild) return false;
+    doc.body.appendChild(area);
+    var ok = false;
+    try {
+      if (area.select) area.select();
+      ok = doc.execCommand ? !!doc.execCommand('copy') : false;
+    } catch (e) {
+      ok = false;
+    }
+    if (doc.body.removeChild) doc.body.removeChild(area);
+    return ok;
+  }
+
+  /* 결과 공유 — 휴대폰은 공유 시트(카카오톡 등), 지원하지 않으면 링크 복사 */
+  function shareResult(doc) {
+    var status = doc.getElementById('share-status');
+    if (!lastResult) {
+      setText(status, '먼저 일당을 입력해 주세요.');
+      return '';
+    }
+    var url = shareUrl(lastResult, lastOpts);
+    var text = Calc.summaryText(lastResult);
+    var nav = root.navigator;
+
+    if (nav && nav.share) {
+      nav.share({ title: '일용직 실수령액 계산 결과', text: text, url: url }).then(function () {
+        setText(status, '공유했습니다.');
+      }, function () {
+        /* 사용자가 공유 창을 닫은 경우는 실패로 보지 않는다 */
+        setText(status, '');
+      });
+      return url;
+    }
+
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      nav.clipboard.writeText(text + ' ' + url).then(function () {
+        setText(status, '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.');
+      }, function () {
+        setText(status, fallbackCopy(doc, text + ' ' + url)
+          ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+          : '복사하지 못했습니다. 주소창의 링크를 직접 복사해 주세요.');
+      });
+      return url;
+    }
+
+    setText(status, fallbackCopy(doc, text + ' ' + url)
+      ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+      : '주소창의 링크를 복사하면 같은 결과가 열립니다.');
+    return url;
   }
 
   function initIndex(doc) {
@@ -212,6 +338,12 @@
       copyBtn.addEventListener('click', function () { copyResult(doc); });
     }
 
+    /* 결과 공유 — 링크에 입력값이 같이 실린다 */
+    var shareBtn = doc.getElementById('share-result');
+    if (shareBtn && shareBtn.addEventListener) {
+      shareBtn.addEventListener('click', function () { shareResult(doc); });
+    }
+
     for (var k = 0; k < watched.length; k++) {
       if (!watched[k].addEventListener) continue;
       var type = watched[k].type;
@@ -219,6 +351,7 @@
       watched[k].addEventListener(eventName, update);
       watched[k].addEventListener((eventName === 'input') ? 'change' : 'input', update);
     }
+    applyUrlParams(doc);
     update();
   }
 
@@ -395,6 +528,9 @@
     initInsurance: initInsurance,
     applyPreset: applyPreset,
     copyResult: copyResult,
+    shareResult: shareResult,
+    applyUrlParams: applyUrlParams,
+    syncUrl: syncUrl,
     lastResult: function () { return lastResult; },
     init: init
   };

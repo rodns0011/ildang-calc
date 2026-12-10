@@ -17,9 +17,14 @@
 <meta property="og:description" content="일당을 넣으면 소득세·지방소득세·고용보험을 뺀 실수령액이 바로 나옵니다. 소액부징수와 일괄지급 판정까지 반영.">
 <meta property="og:url" content="https://rodns0011.github.io/ildang-calc/">
 <meta property="og:locale" content="ko_KR">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://rodns0011.github.io/ildang-calc/assets/og-index.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="일용직 실수령액 계산기 — 일당 200,000원 × 5일이면 실수령 983,580원 (2026년 법령 기준)">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="일용직 실수령액 계산기 (2026년 기준)">
 <meta name="twitter:description" content="일당·근무일수로 소득세, 지방소득세, 고용보험을 뺀 실수령액을 계산합니다.">
+<meta name="twitter:image" content="https://rodns0011.github.io/ildang-calc/assets/og-index.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f6b5c'/%3E%3Crect x='6' y='6' width='12' height='4' rx='1.2' fill='%23fff'/%3E%3Ccircle cx='7.6' cy='14' r='1.4' fill='%23fff'/%3E%3Ccircle cx='12' cy='14' r='1.4' fill='%23fff'/%3E%3Ccircle cx='16.4' cy='14' r='1.4' fill='%23fff'/%3E%3Ccircle cx='7.6' cy='18' r='1.4' fill='%23fff'/%3E%3Ccircle cx='12' cy='18' r='1.4' fill='%23fff'/%3E%3Ccircle cx='16.4' cy='18' r='1.4' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/style.css">
 <script type="application/ld+json">
@@ -41,7 +46,7 @@
     "고용보험·국민연금·건강보험 공제"
   ],
   "datePublished": "2026-12-05",
-  "dateModified": "2026-12-08",
+  "dateModified": "2026-12-10",
   "publisher": { "@type": "Organization", "name": "일당계산소", "url": "https://rodns0011.github.io/ildang-calc/" }
 }
 </script>
@@ -244,8 +249,11 @@
       <p class="small monthly" id="result-monthly">월 20일 일하면 실수령 3,934,300원 (한꺼번에 지급 기준)</p>
       <div class="result-actions">
         <button type="button" class="btn-copy" id="copy-result">결과 복사</button>
+        <button type="button" class="btn-share" id="share-result">결과 공유</button>
         <span class="copy-status" id="copy-status" role="status" aria-live="polite"></span>
+        <span class="copy-status" id="share-status" role="status" aria-live="polite"></span>
       </div>
+      <p class="small" style="margin:6px 0 0">‘결과 복사’는 계산 한 줄을, ‘결과 공유’는 입력한 값이 담긴 링크를 함께 보냅니다. 받은 사람은 같은 값으로 바로 다시 계산됩니다.</p>
       <ul class="notes" id="calc-notes"></ul>
       <p class="small mb-0" style="margin-top:14px">결과는 법령 기준 추정치입니다. 실제 원천징수액은 사업장이 신고한 소득 구분·보험 가입 내용에 따라 달라질 수 있습니다.</p>
     </section>
@@ -481,7 +489,7 @@
       <a href="contact.html">문의</a>
     </nav>
     <p class="disclaimer">일당계산소는 건설 일용직 근로자와 현장 관리자를 위한 무료 계산기 사이트입니다. 계산 결과는 법령과 공공기관 안내를 기준으로 한 참고용 추정치이며, 법적 판단이나 세무 자문을 대신하지 않습니다.</p>
-    <p>기준일 2026년 12월 8일 · © 2026 일당계산소</p>
+    <p>기준일 2026년 12월 10일 · © 2026 일당계산소</p>
   </div>
 </footer>
 
