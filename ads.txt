@@ -1,4 +1,2 @@
-# ads.txt — Google AdSense 승인 후 아래 형식의 줄을 추가하고 주석을 지우세요.
-# 예: google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
-#
-# 승인 전에는 비어 있는 상태가 정상입니다.
+# ads.txt — 일당계산소 (Google AdSense)
+google.com, pub-7110773612831016, DIRECT, f08c47fec0942fa0
