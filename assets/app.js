@@ -119,7 +119,8 @@
       vNet: doc.getElementById('v-net'),
       notes: doc.getElementById('calc-notes'),
       basis: doc.getElementById('result-basis'),
-      monthly: doc.getElementById('result-monthly')
+      monthly: doc.getElementById('result-monthly'),
+      steps: doc.getElementById('calc-steps-list')
     };
 
     var incomeType = checkedValue(doc, 'income-type', 'employee');
@@ -199,6 +200,17 @@
         li.textContent = r.notes[i];
         if (i === 0 && r.notes[i].indexOf('소액부징수') >= 0) li.className = 'warn';
         els.notes.appendChild(li);
+      }
+    }
+
+    /* 계산 과정 보기 — 같은 결과를 단계별 식으로 보여 준다 */
+    if (els.steps && doc.createElement) {
+      els.steps.innerHTML = '';
+      var steps = Calc.explainPay(r);
+      for (var s = 0; s < steps.length; s++) {
+        var sli = doc.createElement('li');
+        sli.textContent = steps[s];
+        els.steps.appendChild(sli);
       }
     }
     return r;
@@ -435,6 +447,77 @@
     renderToejik(doc);
   }
 
+  /* ── 4. 일용직 퇴직금 계산기 ───────────────────────────── */
+  function renderSeverance(doc) {
+    var dayWageEl = doc.getElementById('sev-wage');
+    var workDaysEl = doc.getElementById('sev-workdays');
+    var serviceEl = doc.getElementById('sev-service');
+    var totalEl = doc.getElementById('sev-wagetotal');
+    var periodEl = doc.getElementById('sev-period');
+    var under15El = doc.getElementById('sev-under15');
+
+    var r = Calc.computeSeverance({
+      dayWage: dayWageEl ? dayWageEl.value : 0,
+      workDays3m: workDaysEl ? workDaysEl.value : 60,
+      serviceDays: serviceEl ? serviceEl.value : 0,
+      wageTotal3m: totalEl ? totalEl.value : 0,
+      periodDays: periodEl ? periodEl.value : 92,
+      under15h: isChecked(under15El)
+    });
+
+    setText(doc.getElementById('sev-amount'), Calc.formatWon(r.severance) + '원');
+    setText(doc.getElementById('sev-average'), Calc.formatWon(r.averageWage) + '원');
+    setText(doc.getElementById('sev-applied'), Calc.formatWon(r.appliedWage) + '원');
+    setText(doc.getElementById('sev-service-text'), r.serviceText);
+    setText(doc.getElementById('sev-wagetotal-out'), Calc.formatWon(r.wageTotal3m) + '원');
+
+    var status = doc.getElementById('sev-status');
+    if (status) {
+      if (r.dayWage <= 0) {
+        status.textContent = '일당을 입력하면 예상 퇴직금을 계산합니다.';
+        removeClass(status, 'ok');
+      } else if (r.under15h) {
+        status.textContent = '1주 소정근로시간이 15시간 미만이면 법정 퇴직금 대상이 아닙니다. 15시간 이상인 기간만 합산해 판단하세요.';
+        removeClass(status, 'ok');
+      } else if (!r.eligible) {
+        status.textContent = '재직 ' + r.serviceText + ' — 계속근로 1년 미만이라 법정 퇴직금이 발생하지 않습니다. 1년까지 ' + Calc.formatWon(r.daysToYear) + '일 남았습니다.';
+        removeClass(status, 'ok');
+      } else {
+        status.textContent = '지급 대상입니다. 재직 ' + r.serviceText + ' 기준 예상 퇴직금은 세전 ' + Calc.formatWon(r.severance) + '원입니다.';
+        addClass(status, 'ok');
+      }
+    }
+
+    var appliedNote = doc.getElementById('sev-applied-note');
+    if (appliedNote) {
+      appliedNote.textContent = r.dayWage > 0
+        ? (r.usedStandardWage ? '통상임금 적용 — 평균임금보다 큽니다' : '평균임금 적용')
+        : '—';
+    }
+
+    var notes = doc.getElementById('sev-notes');
+    if (notes) {
+      notes.innerHTML = '';
+      for (var i = 0; i < r.notes.length; i++) {
+        var li = doc.createElement('li');
+        li.textContent = r.notes[i];
+        notes.appendChild(li);
+      }
+    }
+    return r;
+  }
+
+  function initSeverance(doc) {
+    var ids = ['sev-wage', 'sev-workdays', 'sev-service', 'sev-wagetotal', 'sev-period', 'sev-under15'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = doc.getElementById(ids[i]);
+      if (!el || !el.addEventListener) continue;
+      el.addEventListener('input', function () { renderSeverance(doc); });
+      el.addEventListener('change', function () { renderSeverance(doc); });
+    }
+    renderSeverance(doc);
+  }
+
   /* ── 3. 4대보험료 계산기 ───────────────────────────────── */
   function renderInsurance(doc) {
     var wageEl = doc.getElementById('ins-wage');
@@ -517,6 +600,7 @@
     if (doc.getElementById('calc-index')) initIndex(doc);
     if (doc.getElementById('calc-toejik')) initToejik(doc);
     if (doc.getElementById('calc-insurance')) initInsurance(doc);
+    if (doc.getElementById('calc-severance')) initSeverance(doc);
   }
 
   root.IldangApp = {
@@ -526,6 +610,8 @@
     initToejik: initToejik,
     renderInsurance: renderInsurance,
     initInsurance: initInsurance,
+    renderSeverance: renderSeverance,
+    initSeverance: initSeverance,
     applyPreset: applyPreset,
     copyResult: copyResult,
     shareResult: shareResult,

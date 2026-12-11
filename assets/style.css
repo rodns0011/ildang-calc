@@ -259,7 +259,8 @@ strong { font-weight: 700; }
 .input-wrap { position: relative; display: block; }
 .input-wrap input[type="number"],
 .input-wrap input[type="text"],
-.input-wrap input[type="email"] {
+.input-wrap input[type="email"],
+.input-wrap select {
   width: 100%;
   font: inherit;
   font-size: 1.08rem;
@@ -273,9 +274,16 @@ strong { font-weight: 700; }
   color: var(--ink);
   appearance: none;
 }
-.input-wrap input:focus {
+.input-wrap select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-mute) 50%), linear-gradient(135deg, var(--ink-mute) 50%, transparent 50%);
+  background-position: calc(100% - 20px) calc(50% + 1px), calc(100% - 15px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.input-wrap input:focus,
+.input-wrap select:focus {
   border-color: var(--brand);
-  background: var(--bg-elev);
+  background-color: var(--bg-elev);
   outline: none;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent);
 }
@@ -591,7 +599,19 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
   padding: 16px 18px;
   margin: 20px 0;
 }
-.callout.brand { border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); background: var(--brand-soft); }
+.callout.brand {
+  /* 주의: 헤더 로고에도 .brand 클래스가 있어(display:inline-flex·nowrap),
+     안내 박스가 그 영향을 받지 않도록 레이아웃·글자 설정을 되돌린다. */
+  display: block;
+  white-space: normal;
+  font-weight: 400;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: var(--brand-soft);
+}
 @supports not (background: color-mix(in srgb, red 50%, blue)) {
   .callout.brand { background: var(--brand-soft); }
 }
@@ -666,6 +686,43 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 
 /* 관련 링크 카드 */
 .link-cards { display: grid; gap: 10px; margin: 18px 0 0; }
+
+/* 계산 과정 보기 */
+.calc-steps {
+  margin: 14px 0 0;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+.calc-steps > summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-size: .9rem;
+  font-weight: 700;
+  color: var(--brand);
+  list-style: none;
+}
+.calc-steps > summary::-webkit-details-marker { display: none; }
+.calc-steps > summary::before {
+  content: "+";
+  display: inline-block;
+  width: 1.1em;
+  font-weight: 800;
+}
+.calc-steps[open] > summary::before { content: "−"; }
+.calc-steps ol {
+  margin: 0;
+  padding: 2px 18px 14px 34px;
+  font-size: .86rem;
+  color: var(--ink-soft);
+}
+.calc-steps li { margin: 5px 0; }
+.calc-steps .step-note {
+  margin: 0;
+  padding: 0 18px 14px;
+  font-size: .78rem;
+  color: var(--ink-mute);
+}
 @media (min-width: 640px) { .link-cards.two { grid-template-columns: 1fr 1fr; } }
 .link-card {
   display: block;

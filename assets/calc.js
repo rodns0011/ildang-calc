@@ -15,6 +15,12 @@
  *  - 2026년 보험료율: 국민연금 9.5%(근로자 4.75%), 건강보험 7.19%(근로자 3.595%),
  *    장기요양 0.9448%(건강보험료의 13.14%)
  *  - 건설근로자공제회: 퇴직공제부금 일액 6,500원 → 8,700원(2026.4.1. 이후 입찰공고)
+ *  - 근로자퇴직급여 보장법 §4① 단서: 계속근로 1년 미만·4주 평균 1주 15시간 미만은 퇴직급여제도 설정 제외
+ *  - 같은 법 §8①: 계속근로기간 1년에 대하여 30일분 이상의 평균임금
+ *  - 같은 법 §9①: 지급사유 발생일부터 14일 이내 지급 / §10: 3년 시효
+ *  - 근로기준법 §2①6호: 평균임금 = 산정사유 전 3개월 임금총액 ÷ 그 기간 총일수
+ *  - 근로기준법 §2②: 그 금액이 통상임금보다 적으면 통상임금을 평균임금으로 본다
+ *  - 퇴직금 = 1일 평균임금(또는 1일 통상임금) × 30일 × (재직일수 ÷ 365)
  */
 (function (root) {
   'use strict';
@@ -275,6 +281,136 @@
       formatWon(r.net) + '원, 실효 ' + r.effectiveRate + '%)';
   }
 
+  /* 일용직·일급제 퇴직금 (2026년 기준)
+   * opts = { dayWage, workDays3m, periodDays(89~92), serviceDays, wageTotal3m, under15h }
+   *  - dayWage: 1일 통상임금(일급제라면 일당)
+   *  - 평균임금 = 3개월 임금총액 ÷ 3개월 총일수(월력상 89~92일, 기본 92일)
+   *  - 3개월 임금총액: 직접 입력이 있으면 그 값, 없으면 일당 × 3개월 근무일수
+   *  - 적용 1일 임금 = max(평균임금, 1일 통상임금) — 근로기준법 §2②
+   *  - 퇴직금 = 적용 1일 임금 × 30 × 재직일수 ÷ 365 (1원 미만 절사)
+   *  - 지급 대상: 재직일수 365일 이상이고 4주 평균 1주 소정근로시간이 15시간 이상
+   */
+  function computeSeverance(opts) {
+    var o = opts || {};
+    var dayWage = clampInt(o.dayWage, 0, 10000000, 0);
+    var workDays = clampInt(o.workDays3m, 0, 92, 60);
+    var periodDays = clampInt(o.periodDays, 89, 92, 92);
+    var serviceDays = clampInt(o.serviceDays, 0, 36500, 0);
+    var under15h = !!o.under15h;
+    var customTotal = Math.max(0, Math.floor(num(o.wageTotal3m, 0)));
+    var usedCustomTotal = customTotal > 0;
+    var wageTotal = usedCustomTotal ? customTotal : dayWage * workDays;
+
+    var averageWage = periodDays > 0 ? Math.floor(wageTotal / periodDays) : 0;
+    var appliedWage = Math.max(averageWage, dayWage);
+    var usedStandardWage = dayWage > averageWage;
+    var eligible = serviceDays >= 365 && !under15h && dayWage > 0;
+    var severance = eligible ? Math.floor((appliedWage * 30 * serviceDays) / 365) : 0;
+
+    var years = Math.floor(serviceDays / 365);
+    var restDays = serviceDays % 365;
+    var serviceText = years > 0
+      ? years + '년' + (restDays > 0 ? ' ' + formatWon(restDays) + '일' : '')
+      : formatWon(restDays) + '일';
+
+    var r = {
+      dayWage: dayWage,
+      workDays3m: workDays,
+      periodDays: periodDays,
+      serviceDays: serviceDays,
+      wageTotal3m: wageTotal,
+      usedCustomTotal: usedCustomTotal,
+      averageWage: averageWage,
+      appliedWage: appliedWage,
+      usedStandardWage: usedStandardWage,
+      under15h: under15h,
+      eligible: eligible,
+      severance: severance,
+      daysToYear: serviceDays < 365 ? 365 - serviceDays : 0,
+      serviceText: serviceText,
+      notes: []
+    };
+
+    if (under15h) {
+      r.notes.push('4주간을 평균해 1주 소정근로시간이 15시간 미만이면 법정 퇴직금 대상이 아닙니다(근로자퇴직급여 보장법 제4조 제1항 단서).');
+    }
+    if (dayWage <= 0) {
+      r.notes.push('일당을 입력하면 퇴직금을 계산합니다.');
+    } else if (serviceDays < 365) {
+      r.notes.push('계속근로기간이 1년 미만이라 법정 퇴직금은 발생하지 않습니다. 1년까지 ' + formatWon(r.daysToYear) + '일 남았습니다(근로관계가 끊기지 않고 이어질 때).');
+    }
+    if (eligible && usedStandardWage) {
+      r.notes.push('평균임금 ' + formatWon(averageWage) + '원이 1일 통상임금 ' + formatWon(dayWage) +
+        '원보다 적어 통상임금을 기준으로 계산했습니다(근로기준법 제2조 제2항). 일급제로 주 5일 일하면 이 경우가 흔합니다.');
+    }
+    if (eligible && !usedCustomTotal && workDays > 0) {
+      r.notes.push('3개월 임금총액은 일당 × 근무일수로 계산했습니다. 주휴수당·연장수당·상여금을 받았다면 3개월 임금총액을 직접 넣어 주세요.');
+    }
+    if (usedCustomTotal) {
+      r.notes.push('최근 3개월 임금총액을 직접 입력한 값으로 계산했습니다(3개월 총일수 ' + periodDays + '일).');
+    }
+
+    return r;
+  }
+
+  /* 퇴직금 계산 결과 한 줄 요약 */
+  function severanceSummaryText(r) {
+    if (!r || !r.dayWage) return '';
+    if (!r.eligible) return '일당 ' + formatWon(r.dayWage) + '원 · 재직 ' + r.serviceText + ' → 지급 대상 요건 미충족';
+    return '일당 ' + formatWon(r.dayWage) + '원 · 재직 ' + r.serviceText +
+      ' → 예상 퇴직금 ' + formatWon(r.severance) + '원 (적용 1일 임금 ' + formatWon(r.appliedWage) + '원)';
+  }
+
+  /* 계산 과정 보기 — 화면 결과를 단계별 식으로 풀어 쓴다 */
+  function explainPay(r) {
+    if (!r) return [];
+    var n = formatWon;
+    var steps = [];
+    steps.push('총 지급액 = 일당 ' + n(r.dayWage) + '원 × ' + r.days + '일 = ' + n(r.grossTotal) + '원');
+
+    if (r.incomeType === 'business33') {
+      steps.push('사업소득 원천징수 3% = ' + n(r.grossTotal) + '원 × 3% = ' + n(r.incomeTax) + '원 (10원 미만 절사)');
+      steps.push('지방소득세 0.3% = 소득세의 10% = ' + n(r.localTax) + '원 (10원 미만 절사)');
+      steps.push('사업소득은 소액부징수 규정이 없어 일당이 낮아도 원천징수됩니다.');
+    } else {
+      var taxable = Math.max(0, r.dayWage - RATES.dailyDeduction);
+      steps.push('하루 과세 대상 = 일당 ' + n(r.dayWage) + '원 − 근로소득공제 ' + n(RATES.dailyDeduction) + '원 = ' + n(taxable) + '원');
+      if (taxable > 0) {
+        steps.push('하루 소득세 = ' + n(taxable) + '원 × 6% × (1 − 55%) ≈ ' + n(r.perDayTax) + '원 (실효 2.7%)');
+      } else {
+        steps.push('과세 대상이 0원이라 소득세·지방소득세가 발생하지 않습니다.');
+      }
+      if (r.payMode === 'daily') {
+        var perPayment = floorTo(r.perDayTax, 10);
+        steps.push('매일 지급: 하루 세액 10원 미만 절사 ' + n(perPayment) + '원 → ' +
+          (perPayment < RATES.smallAmountLimit
+            ? '1,000원 미만이라 소액부징수로 0원'
+            : '1,000원 이상이라 원천징수') +
+          ' → 소득세 합계 ' + n(r.incomeTax) + '원');
+      } else {
+        var sum = floorTo(r.perDayTax * r.days, 10);
+        steps.push('한꺼번에 지급: ' + n(r.perDayTax) + '원 × ' + r.days + '일 = ' + n(sum) +
+          '원 → ' + (sum < RATES.smallAmountLimit
+            ? '1,000원 미만이라 소액부징수로 0원'
+            : '1,000원 이상이라 원천징수') +
+          ' → 소득세 합계 ' + n(r.incomeTax) + '원');
+      }
+      steps.push('지방소득세 = 소득세의 10% = ' + n(r.localTax) + '원 (10원 미만 절사)');
+    }
+
+    if (r.employmentInsurance > 0) {
+      steps.push('고용보험 0.9% = ' + n(r.grossTotal) + '원 × 0.9% = ' + n(r.employmentInsurance) + '원');
+    }
+    if (r.nationalPension > 0) {
+      steps.push('국민연금 4.75% = 기준소득월액 ' + n(r.pensionBase) + '원 기준 ' + n(r.nationalPension) + '원');
+    }
+    if (r.healthTotal > 0) {
+      steps.push('건강보험 3.595% + 장기요양(건강보험료의 13.14%) = ' + n(r.healthTotal) + '원');
+    }
+    steps.push('실수령액 = ' + n(r.grossTotal) + '원 − 공제 합계 ' + n(r.totalDeduction) + '원 = ' + n(r.netTotal) + '원');
+    return steps;
+  }
+
   /* 퇴직공제금 적립 원금
    * opts = { days: { after2026: n, from2020: n, ... } } */
   function computeToejik(opts) {
@@ -384,6 +520,9 @@
     computePay: computePay,
     computeInsurance: computeInsurance,
     insuranceSummaryText: insuranceSummaryText,
+    computeSeverance: computeSeverance,
+    severanceSummaryText: severanceSummaryText,
+    explainPay: explainPay,
     computeToejik: computeToejik,
     summaryText: summaryText,
     resultParams: resultParams,

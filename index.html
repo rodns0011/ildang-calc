@@ -46,7 +46,7 @@
     "고용보험·국민연금·건강보험 공제"
   ],
   "datePublished": "2026-12-05",
-  "dateModified": "2026-12-10",
+  "dateModified": "2026-12-11",
   "publisher": { "@type": "Organization", "name": "일당계산소", "url": "https://rodns0011.github.io/ildang-calc/" }
 }
 </script>
@@ -120,6 +120,7 @@
     </a>
     <nav class="site-nav" aria-label="주요 메뉴">
       <a href="index.html" aria-current="page">일당 실수령</a>
+      <a href="toejikgeum.html">퇴직금</a>
       <a href="toejik.html">퇴직공제금</a>
       <a href="insurance.html">4대보험</a>
       <a href="about.html">계산 기준</a>
@@ -254,6 +255,11 @@
         <span class="copy-status" id="share-status" role="status" aria-live="polite"></span>
       </div>
       <p class="small" style="margin:6px 0 0">‘결과 복사’는 계산 한 줄을, ‘결과 공유’는 입력한 값이 담긴 링크를 함께 보냅니다. 받은 사람은 같은 값으로 바로 다시 계산됩니다.</p>
+      <details class="calc-steps">
+        <summary>계산 과정 보기</summary>
+        <ol id="calc-steps-list"></ol>
+        <p class="step-note">입력한 값을 바꾸면 이 과정도 같이 바뀝니다. 원 단위 미만은 국세청 예시의 절사 순서를 따랐기 때문에 실제 원천징수액과 1~2원 차이가 날 수 있습니다.</p>
+      </details>
       <ul class="notes" id="calc-notes"></ul>
       <p class="small mb-0" style="margin-top:14px">결과는 법령 기준 추정치입니다. 실제 원천징수액은 사업장이 신고한 소득 구분·보험 가입 내용에 따라 달라질 수 있습니다.</p>
     </section>
@@ -375,14 +381,15 @@
 
     <h2 id="toejik">일용직의 퇴직금, 퇴직공제</h2>
     <p>건설 일용근로자는 현장을 옮겨 다니느라 한 사업장에서 1년을 채우기 어려워 법정 퇴직금을 받기 힘듭니다. 대신 사업주가 근무일마다 퇴직공제부금을 건설근로자공제회에 적립하고, 근로자가 건설업에서 완전히 퇴직할 때 퇴직공제금으로 받는 제도가 있습니다. 2026년 4월 1일 이후 입찰공고된 공사는 하루 적립분이 8,200원으로 올랐습니다.</p>
+    <p>다만 <strong>같은 현장에서 1년 이상 계속 일하고 4주 평균 1주 15시간 이상 일했다면 법정 퇴직금도 지급 대상</strong>입니다. 형식이 일용직이라는 이유만으로 빠지지 않습니다. 두 제도는 서로를 대신하지 않으므로 따로 확인해야 합니다.</p>
     <div class="link-cards two">
+      <a class="link-card" href="toejikgeum.html">
+        <b>일용직 퇴직금 계산기 →</b>
+        <span>일당·재직일수로 예상 퇴직금과 1년·주 15시간 요건 판정</span>
+      </a>
       <a class="link-card" href="toejik.html">
         <b>건설근로자 퇴직공제금 계산기 →</b>
         <span>근무 시기별 일수로 적립 원금과 252일 요건 확인</span>
-      </a>
-      <a class="link-card" href="about.html">
-        <b>계산 기준과 출처 →</b>
-        <span>법령 조문·공공기관 안내와 반올림 규칙</span>
       </a>
     </div>
 
@@ -482,6 +489,7 @@
   <div class="footer-inner">
     <nav class="footer-nav" aria-label="바닥글 메뉴">
       <a href="index.html">일용직 실수령액 계산기</a>
+      <a href="toejikgeum.html">퇴직금 계산기</a>
       <a href="toejik.html">퇴직공제금 계산기</a>
       <a href="insurance.html">4대보험 계산기</a>
       <a href="about.html">계산 기준·소개</a>
@@ -489,7 +497,7 @@
       <a href="contact.html">문의</a>
     </nav>
     <p class="disclaimer">일당계산소는 건설 일용직 근로자와 현장 관리자를 위한 무료 계산기 사이트입니다. 계산 결과는 법령과 공공기관 안내를 기준으로 한 참고용 추정치이며, 법적 판단이나 세무 자문을 대신하지 않습니다.</p>
-    <p>사이트 갱신 2026년 12월 10일 · © 2026 일당계산소</p>
+    <p>사이트 갱신 2026년 12월 11일 · © 2026 일당계산소</p>
   </div>
 </footer>
 
