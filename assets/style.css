@@ -555,6 +555,25 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 .notes li.warn { border-left-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .notes:empty { display: none; }
 
+/* 결과 바로 아래 다음 단계 안내 (관련 계산기로 이어지는 동선) */
+.next-step {
+  margin: 16px 0 0;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+}
+.next-step-title {
+  margin: 0 0 8px;
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--brand-deep);
+}
+.next-step ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.next-step li { margin: 0; font-size: .89rem; line-height: 1.5; }
+.next-step a { color: var(--brand-deep); font-weight: 600; text-decoration: none; }
+.next-step a:hover, .next-step a:focus-visible { text-decoration: underline; }
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--line);
