@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""일당계산소 계산 엔진 검증 (QuickJS로 calc.js 실행).
+
+브라우저 없이 JS 문법과 계산 결과를 검사합니다.
+실행: python3 sites/niche-calc-01/test/test_calc.py
+"""
+import json
+import pathlib
+import sys
+
+import quickjs
+
+BASE = pathlib.Path(__file__).resolve().parent.parent
+src = (BASE / "assets" / "calc.js").read_text(encoding="utf-8")
+
+ctx = quickjs.Context()
+ctx.eval("var window = globalThis;")
+ctx.eval(src)  # 문법 오류가 있으면 여기서 예외
+
+failures = []
+def check(name, cond, detail=""):
+    if cond:
+        print(f"  PASS  {name}")
+    else:
+        failures.append(f"{name} :: {detail}")
+        print(f"  FAIL  {name} :: {detail}")
+
+def pay(**kw):
+    return json.loads(ctx.eval(
+        "JSON.stringify(IldangCalc.computePay(" + json.dumps(kw) + "))"))
+
+print("== 일용근로소득 (소득세법 §47②·§129①·§59②·§86, 지방세법 §103의13) ==")
+r = pay(dayWage=200000, days=5, payMode="lump", incomeType="employee", employmentInsurance=True)
+check("20만원 x 5일 일괄: 소득세 6,750원 (국세청 예시)", r["incomeTax"] == 6750, r["incomeTax"])
+check("20만원 x 5일 일괄: 지방소득세 670원", r["localTax"] == 670, r["localTax"])
+check("20만원 x 5일 일괄: 고용보험 9,000원", r["employmentInsurance"] == 9000, r["employmentInsurance"])
+check("20만원 x 5일 일괄: 실수령 983,580원", r["netTotal"] == 983580, r["netTotal"])
+
+r = pay(dayWage=200000, days=5, payMode="daily", incomeType="employee", employmentInsurance=True)
+check("20만원 매일 지급: 소득세 6,750원", r["incomeTax"] == 6750, r["incomeTax"])
+check("20만원 매일 지급: 지방소득세 650원 (135→130 x 5)", r["localTax"] == 650, r["localTax"])
+check("20만원 매일 지급: 실수령 983,600원", r["netTotal"] == 983600, r["netTotal"])
+
+r = pay(dayWage=150000, days=10, payMode="lump", incomeType="employee", employmentInsurance=False)
+check("15만원: 세금 0원 (전액 공제)", r["incomeTax"] == 0 and r["localTax"] == 0, (r["incomeTax"], r["localTax"]))
+check("15만원: 실수령 = 총지급", r["netTotal"] == 1500000, r["netTotal"])
+
+r = pay(dayWage=187000, days=1, payMode="daily", incomeType="employee", employmentInsurance=False)
+check("18만7천원 하루: 소득세 0원 (999원→소액부징수)", r["incomeTax"] == 0, r["incomeTax"])
+
+r = pay(dayWage=187000, days=20, payMode="lump", incomeType="employee", employmentInsurance=False)
+check("18만7천원 20일 일괄: 소득세 19,980원 (합계 기준)", r["incomeTax"] == 19980, r["incomeTax"])
+check("18만7천원 20일 일괄: 지방소득세 1,990원", r["localTax"] == 1990, r["localTax"])
+
+r = pay(dayWage=187038, days=1, payMode="daily", incomeType="employee", employmentInsurance=False)
+check("18만7,038원: 소득세 1,000원 (경계 바로 위)", r["incomeTax"] == 1000, r["incomeTax"])
+
+r = pay(dayWage=300000, days=20, payMode="lump", incomeType="employee", employmentInsurance=True)
+check("30만원 20일 일괄: 소득세 81,000원", r["incomeTax"] == 81000, r["incomeTax"])
+check("30만원 20일 일괄: 실수령 5,856,900원", r["netTotal"] == 5856900, r["netTotal"])
+
+print("== 사업소득 3.3% ==")
+r = pay(dayWage=200000, days=1, payMode="daily", incomeType="business33", employmentInsurance=False)
+check("20만원 3.3%: 6,600원 (6,000+600)", r["incomeTax"] + r["localTax"] == 6600, (r["incomeTax"], r["localTax"]))
+r = pay(dayWage=100000, days=3, payMode="lump", incomeType="business33", employmentInsurance=False)
+check("10만원 x 3일 3.3%: 9,900원 (소액부징수 없음)", r["incomeTax"] + r["localTax"] == 9900, r["incomeTax"] + r["localTax"])
+
+print("== 2026년 4대보험 ==")
+r = pay(dayWage=200000, days=20, payMode="lump", incomeType="employee",
+        employmentInsurance=True, pensionHealth=True)
+check("월 400만원: 국민연금 190,000원 (4.75%)", r["nationalPension"] == 190000, r["nationalPension"])
+check("월 400만원: 건강보험 143,800원 (3.595%)", r["healthInsurance"] == 143800, r["healthInsurance"])
+check("월 400만원: 장기요양 18,895원 (건보료의 13.14%)", r["longTermCare"] == 18895, r["longTermCare"])
+r = pay(dayWage=50000, days=8, payMode="lump", incomeType="employee",
+        employmentInsurance=False, pensionHealth=True)
+check("월 40만원: 국민연금 하한 41만원 적용 19,470원", r["nationalPension"] == 19470, r["nationalPension"])
+check("월 40만원: 하한 적용 표시", r["pensionFloorApplied"] is True, r["pensionFloorApplied"])
+
+print("== 입력 검증 ==")
+r = pay(dayWage="", days="", payMode="daily", incomeType="employee", employmentInsurance=True)
+check("빈 입력: 0원·1일로 처리", r["grossTotal"] == 0 and r["netTotal"] == 0, (r["grossTotal"], r["netTotal"]))
+r = pay(dayWage=200000, days=99, payMode="daily", incomeType="employee", employmentInsurance=True)
+check("근무일수 31일 상한", r["days"] == 31, r["days"])
+r = pay(dayWage=-50000, days=3, payMode="daily", incomeType="employee", employmentInsurance=True)
+check("음수 일당 0 처리", r["grossTotal"] == 0, r["grossTotal"])
+
+print("== 4대보험료 계산기 (2026년 요율) ==")
+def ins(**kw):
+    return json.loads(ctx.eval(
+        "JSON.stringify(IldangCalc.computeInsurance(" + json.dumps(kw) + "))"))
+
+r = ins(monthlyWage=2000000)
+check("월 200만원: 국민연금 95,000원 (4.75%)", r["nationalPension"] == 95000, r["nationalPension"])
+check("월 200만원: 건강보험 71,900원 (3.595%)", r["healthInsurance"] == 71900, r["healthInsurance"])
+check("월 200만원: 장기요양 9,440원 (건강보험료의 13.14%, 10원 절사)", r["longTermCare"] == 9440, r["longTermCare"])
+check("월 200만원: 고용보험 18,000원 (0.9%)", r["employment"] == 18000, r["employment"])
+check("월 200만원: 합계 194,340원", r["totalDeduction"] == 194340, r["totalDeduction"])
+check("월 200만원: 공제 후 1,805,660원", r["net"] == 1805660, r["net"])
+check("월 200만원: 실효 부담률 9.7%", r["effectiveRate"] == 9.7, r["effectiveRate"])
+check("월 200만원: 기준소득월액 2,000,000원", r["pensionBase"] == 2000000, r["pensionBase"])
+
+r = ins(monthlyWage=4000000)
+check("월 400만원: 국민연금 190,000원", r["nationalPension"] == 190000, r["nationalPension"])
+check("월 400만원: 건강보험 143,800원", r["healthInsurance"] == 143800, r["healthInsurance"])
+check("월 400만원: 장기요양 18,890원", r["longTermCare"] == 18890, r["longTermCare"])
+
+r = ins(monthlyWage=200000)
+check("월 20만원: 국민연금 하한 41만원 → 19,470원", r["nationalPension"] == 19470, r["nationalPension"])
+check("월 20만원: 건강보험 하한 280,667원 → 10,080원", r["healthInsurance"] == 10080, r["healthInsurance"])
+check("월 20만원: 하한 적용 표시", r["pensionFloorApplied"] is True and r["healthFloorApplied"] is True, (r["pensionFloorApplied"], r["healthFloorApplied"]))
+
+r = ins(monthlyWage=10000000)
+check("월 1,000만원: 국민연금 상한 659만원 → 313,020원", r["nationalPension"] == 313020, r["nationalPension"])
+check("월 1,000만원: 상한 적용 표시", r["pensionCeilingApplied"] is True, r["pensionCeilingApplied"])
+
+r = ins(monthlyWage=2000000, insured=False)
+check("미가입: 고용보험만 18,000원", r["totalDeduction"] == 18000, r["totalDeduction"])
+check("미가입: 국민연금·건강보험 0원", r["nationalPension"] == 0 and r["healthInsurance"] == 0, (r["nationalPension"], r["healthInsurance"]))
+check("미가입: 안내 문구", "가입되지 않은" in r["notes"][0], r["notes"])
+
+r = ins(monthlyWage=0)
+check("월 보수 0원: 전액 0원", r["totalDeduction"] == 0 and r["net"] == 0, (r["totalDeduction"], r["net"]))
+check("월 보수 0원: 실효 0%", r["effectiveRate"] == 0, r["effectiveRate"])
+
+r = ins(monthlyWage=2000000)
+s = ctx.eval("IldangCalc.insuranceSummaryText(" + json.dumps(r) + ")")
+check("4대보험 요약 문구", s == "월 보수 2,000,000원 · 국민연금·건강보험 가입 · 고용보험 포함 → 근로자 부담 194,340원 (공제 후 1,805,660원, 실효 9.7%)", s)
+check("빈 결과 요약", ctx.eval("IldangCalc.insuranceSummaryText(null)") == "", ctx.eval("IldangCalc.insuranceSummaryText(null)"))
+
+print("== 퇴직공제금 적립 ==")
+toe = json.loads(ctx.eval(
+    'JSON.stringify(IldangCalc.computeToejik({"days":{"after2026":152,"from2020":100}}))'))
+check("8,200x152 + 6,200x100 = 1,866,400원", toe["principal"] == 1866400, toe["principal"])
+check("적립일수 252일", toe["totalDays"] == 252, toe["totalDays"])
+check("252일 요건 충족", toe["meets252"] is True, toe["meets252"])
+toe = json.loads(ctx.eval('JSON.stringify(IldangCalc.computeToejik({"days":{"from2020":252}}))'))
+check("6,200x252 = 1,562,400원", toe["principal"] == 1562400, toe["principal"])
+toe = json.loads(ctx.eval('JSON.stringify(IldangCalc.computeToejik({"days":{"after2026":100}}))'))
+check("100일: 미충족, 152일 남음", toe["meets252"] is False and toe["remaining"] == 152, (toe["meets252"], toe["remaining"]))
+
+print("== 금액 표기 ==")
+check("formatWon(1234567)", ctx.eval("IldangCalc.formatWon(1234567)") == "1,234,567", ctx.eval("IldangCalc.formatWon(1234567)"))
+check("formatWon(999)", ctx.eval("IldangCalc.formatWon(999)") == "999", ctx.eval("IldangCalc.formatWon(999)"))
+check("formatWon(0)", ctx.eval("IldangCalc.formatWon(0)") == "0", ctx.eval("IldangCalc.formatWon(0)"))
+
+print("== 결과 요약 문구 ==")
+r = pay(dayWage=200000, days=5, payMode="lump", incomeType="employee", employmentInsurance=True)
+s = ctx.eval("IldangCalc.summaryText(" + json.dumps(r) + ")")
+check("복사용 요약 문구", s == "일당 200,000원 × 5일 · 일용근로소득 · 한꺼번에 지급 → 실수령 983,580원 (공제 16,420원)", s)
+r = pay(dayWage=200000, days=1, payMode="daily", incomeType="business33", employmentInsurance=False)
+s = ctx.eval("IldangCalc.summaryText(" + json.dumps(r) + ")")
+check("사업소득 요약 문구", s == "일당 200,000원 × 1일 · 사업소득 3.3% · 매일 지급 → 실수령 193,400원 (공제 6,600원)", s)
+check("빈 결과 요약", ctx.eval("IldangCalc.summaryText(null)") == "", ctx.eval("IldangCalc.summaryText(null)"))
+
+print("== 월 20일 환산 ==")
+r = pay(dayWage=200000, days=20, payMode="lump", incomeType="employee", employmentInsurance=True)
+check("20일 일괄 실수령 3,934,300원", r["netTotal"] == 3934300, r["netTotal"])
+r = pay(dayWage=150000, days=20, payMode="lump", incomeType="employee", employmentInsurance=True)
+check("15만원 20일 실수령 2,973,000원", r["netTotal"] == 2973000, r["netTotal"])
+
+print("== 공유 링크 파라미터 ==")
+r = pay(dayWage=200000, days=5, payMode="lump", incomeType="employee", employmentInsurance=True)
+q = ctx.eval("IldangCalc.resultParams(" + json.dumps(r) + ", {employmentInsurance:true, pensionHealth:false})")
+check("파라미터 문자열", q == "w=200000&d=5&p=lump&t=employee&e=1&n=0", q)
+r2 = pay(dayWage=180000, days=3, payMode="daily", incomeType="business33", employmentInsurance=False)
+q2 = ctx.eval("IldangCalc.resultParams(" + json.dumps(r2) + ", {employmentInsurance:false, pensionHealth:true})")
+check("사업소득 파라미터", q2 == "w=180000&d=3&p=daily&t=business33&e=0&n=1", q2)
+check("빈 결과 파라미터", ctx.eval("IldangCalc.resultParams(null)") == "", ctx.eval("IldangCalc.resultParams(null)"))
+
+p1 = json.loads(ctx.eval("JSON.stringify(IldangCalc.parseParams('?w=200000&d=5&p=lump&t=employee&e=1&n=0'))"))
+check("파라미터 되읽기(일당)", p1["dayWage"] == 200000, p1)
+check("파라미터 되읽기(일수)", p1["days"] == 5, p1)
+check("파라미터 되읽기(지급 방식)", p1["payMode"] == "lump", p1)
+check("파라미터 되읽기(소득 구분)", p1["incomeType"] == "employee", p1)
+check("파라미터 되읽기(고용보험)", p1["employmentInsurance"] is True, p1)
+check("파라미터 되읽기(국민연금)", p1["pensionHealth"] is False, p1)
+
+p2 = json.loads(ctx.eval("JSON.stringify(IldangCalc.parseParams('https://rodns0011.github.io/ildang-calc/?w=150000&d=20&t=business33&n=1'))"))
+check("주소 전체에서 읽기", p2["dayWage"] == 150000 and p2["days"] == 20, p2)
+check("주소 전체 — 소득 구분", p2["incomeType"] == "business33", p2)
+check("주소 전체 — 국민연금 켜짐", p2["pensionHealth"] is True, p2)
+check("주소 전체 — 고용보험 기본 켜짐", p2["employmentInsurance"] is True, p2)
+check("주소 전체 — 기본 지급 방식", p2["payMode"] == "daily", p2)
+
+check("파라미터 없음 → null", ctx.eval("String(IldangCalc.parseParams(''))") == "null", ctx.eval("String(IldangCalc.parseParams(''))"))
+check("일당 없는 주소 → null", ctx.eval("String(IldangCalc.parseParams('?d=5'))") == "null", ctx.eval("String(IldangCalc.parseParams('?d=5'))"))
+check("숫자 아닌 일당 → null", ctx.eval("String(IldangCalc.parseParams('?w=abc'))") == "null", ctx.eval("String(IldangCalc.parseParams('?w=abc'))"))
+check("음수 일당 → null", ctx.eval("String(IldangCalc.parseParams('?w=-1000'))") == "null", ctx.eval("String(IldangCalc.parseParams('?w=-1000'))"))
+p3 = json.loads(ctx.eval("JSON.stringify(IldangCalc.parseParams('?w=99999999&d=99&p=x&t=y'))"))
+check("범위 밖 일당 보정(1,000만원)", p3["dayWage"] == 10000000, p3)
+check("범위 밖 일수 보정(31일)", p3["days"] == 31, p3)
+check("알 수 없는 지급 방식 → 매일", p3["payMode"] == "daily", p3)
+check("알 수 없는 소득 구분 → 일용", p3["incomeType"] == "employee", p3)
+
+print("== 일용직 퇴직금 (근로자퇴직급여법 §4·§8, 근로기준법 §2) ==")
+
+def sev(**kw):
+    return json.loads(ctx.eval(
+        "JSON.stringify(IldangCalc.computeSeverance(" + json.dumps(kw) + "))"))
+
+# 1년 이상 + 통상임금이 더 큰 경우 (일급제·주 5일에서 흔함)
+r = sev(dayWage=200000, workDays3m=60, serviceDays=365)
+check("20만원·60일/92일·1년: 평균임금 130,434원", r["averageWage"] == 130434, r["averageWage"])
+check("평균임금 < 통상임금이면 통상임금 적용", r["usedStandardWage"] is True, r)
+check("적용 1일 임금 200,000원", r["appliedWage"] == 200000, r["appliedWage"])
+check("1년 퇴직금 6,000,000원", r["severance"] == 6000000, r["severance"])
+check("지급 대상", r["eligible"] is True, r)
+check("재직 표기 1년", r["serviceText"] == "1년", r["serviceText"])
+
+r = sev(dayWage=200000, workDays3m=60, serviceDays=400)
+check("400일은 1년 35일로 표기", r["serviceText"] == "1년 35일", r["serviceText"])
+check("400일 퇴직금 6,575,342원", r["severance"] == 6575342, r["severance"])
+
+r = sev(dayWage=150000, workDays3m=66, serviceDays=730)
+check("15만원·66일·2년: 평균임금 107,608원", r["averageWage"] == 107608, r["averageWage"])
+check("15만원·2년 퇴직금 9,000,000원(통상임금)", r["severance"] == 9000000, r["severance"])
+
+# 3개월 임금총액을 직접 넣으면 평균임금이 더 커질 수 있다
+r = sev(dayWage=200000, workDays3m=60, serviceDays=400, wageTotal3m=19000000)
+check("임금총액 직접입력: 평균임금 206,521원", r["averageWage"] == 206521, r["averageWage"])
+check("평균임금이 더 크면 평균임금 적용", r["usedStandardWage"] is False, r["usedStandardWage"])
+check("임금총액 직접입력 퇴직금 6,789,731원", r["severance"] == 6789731, r["severance"])
+check("직접입력 안내 문구", any("직접 입력" in n for n in r["notes"]), r["notes"])
+
+# 요건 미충족
+r = sev(dayWage=200000, workDays3m=60, serviceDays=364)
+check("364일은 대상 아님", r["eligible"] is False, r)
+check("364일 퇴직금 0원", r["severance"] == 0, r["severance"])
+check("1년까지 1일 남음", r["daysToYear"] == 1, r["daysToYear"])
+
+r = sev(dayWage=200000, workDays3m=60, serviceDays=400, under15h=True)
+check("주 15시간 미만이면 대상 아님", r["eligible"] is False and r["severance"] == 0, r)
+check("15시간 미만 안내", any("15시간" in n for n in r["notes"]), r["notes"])
+
+r = sev(dayWage=200000, workDays3m=60, serviceDays=400, periodDays=89)
+check("3개월 총일수 89일 반영", r["averageWage"] == 134831, r["averageWage"])
+check("총일수 범위 밖은 92일로 보정", sev(dayWage=200000, workDays3m=60, serviceDays=365, periodDays=120)["periodDays"] == 92, True)
+
+r = sev(dayWage=0, serviceDays=400)
+check("일당 0원이면 0원", r["severance"] == 0 and r["eligible"] is False, r)
+
+check("퇴직금 요약 문구",
+      ctx.eval("IldangCalc.severanceSummaryText(IldangCalc.computeSeverance({dayWage:200000,workDays3m:60,serviceDays:365}))") ==
+      "일당 200,000원 · 재직 1년 → 예상 퇴직금 6,000,000원 (적용 1일 임금 200,000원)",
+      ctx.eval("IldangCalc.severanceSummaryText(IldangCalc.computeSeverance({dayWage:200000,workDays3m:60,serviceDays:365}))"))
+
+print("== 계산 과정 보기 (explainPay) ==")
+steps = json.loads(ctx.eval("JSON.stringify(IldangCalc.explainPay(IldangCalc.computePay({dayWage:200000,days:5,payMode:'lump',incomeType:'employee',employmentInsurance:true})))"))
+check("일괄지급 7단계", len(steps) == 7, len(steps))
+check("1단계 총지급액", steps[0] == "총 지급액 = 일당 200,000원 × 5일 = 1,000,000원", steps[0])
+check("2단계 과세 대상", "50,000원" in steps[1], steps[1])
+check("3단계 하루 세액 1,350원", "1,350원" in steps[2], steps[2])
+check("4단계 일괄 합계 6,750원", "6,750원" in steps[3], steps[3])
+check("마지막 단계 실수령 983,580원", "983,580원" in steps[-1], steps[-1])
+
+steps = json.loads(ctx.eval("JSON.stringify(IldangCalc.explainPay(IldangCalc.computePay({dayWage:187037,days:1,payMode:'daily',incomeType:'employee',employmentInsurance:false})))"))
+check("소액부징수 단계에 0원 판정", any("소액부징수로 0원" in s for s in steps), steps)
+
+steps = json.loads(ctx.eval("JSON.stringify(IldangCalc.explainPay(IldangCalc.computePay({dayWage:200000,days:1,payMode:'daily',incomeType:'business33'})))"))
+check("3.3% 단계 5개", len(steps) == 5, len(steps))
+check("3.3% 소득세 6,000원", "6,000원" in steps[1], steps[1])
+check("계산 과정 없는 입력은 빈 목록", json.loads(ctx.eval("JSON.stringify(IldangCalc.explainPay(null))")) == [], True)
+
+print()
+if failures:
+    print(f"실패 {len(failures)}건")
+    for f in failures:
+        print(" -", f)
+    sys.exit(1)
+print("전체 통과")
