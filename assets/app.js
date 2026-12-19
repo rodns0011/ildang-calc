@@ -398,6 +398,21 @@
       }
     }
 
+    /* 특별퇴직공제금 (1,008일 이상부터 구간별 추가 지급) */
+    var specialEl = doc.getElementById('t-special');
+    if (specialEl) specialEl.textContent = Calc.formatWon(r.special.amount) + '원';
+    var specialNote = doc.getElementById('t-special-note');
+    if (specialNote) {
+      if (r.totalDays === 0) {
+        specialNote.textContent = '적립일수를 입력하면 특별퇴직공제금 구간도 함께 확인합니다.';
+      } else if (r.special.amount > 0) {
+        specialNote.textContent = r.special.label + ' 구간입니다' +
+          (r.special.nextDays > 0 ? ' · 다음 구간까지 ' + Calc.formatWon(r.special.nextDays) + '일' : ' · 최고 구간');
+      } else {
+        specialNote.textContent = '4년(1,008일)까지 ' + Calc.formatWon(r.special.nextDays) + '일 남았습니다.';
+      }
+    }
+
     /* 구간별 내역 */
     var table = doc.getElementById('t-breakdown');
     if (table && doc.createElement) {

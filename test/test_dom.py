@@ -342,12 +342,19 @@ g('t-from2020').value = '100';
 IldangApp.renderToejik(doc);
 OUT.principal = txt('t-principal');
 OUT.days = txt('t-days');
+OUT.special = txt('t-special');
 OUT.status = txt('t-status');
 OUT.pct = txt('t-progress-label');
 OUT.width = String(g('t-progress').style.width);
 OUT.tbody = g('t-breakdown').children.length;
 OUT.rows = g('t-breakdown').children.length ? g('t-breakdown').children[0].children.length : 0;
 OUT.first_row_days = (g('t-breakdown').children.length && g('t-breakdown').children[0].children.length) ? String(g('t-breakdown').children[0].children[0].children[1].textContent) : '';
+
+g('t-after2026').value = '1008';
+g('t-from2020').value = '';
+IldangApp.renderToejik(doc);
+OUT.special1008 = txt('t-special');
+OUT.special1008_note = txt('t-special-note');
 
 g('t-after2026').value = '';
 g('t-from2020').value = '100';
@@ -370,6 +377,9 @@ print("== toejik.html 요소 연결 ==")
 res2 = run(toejik_html, ids_of(toejik_html), [], TOEJIK_SCENARIO)
 check("적립 원금", res2["principal"], "1,866,400원")
 check("적립일수", res2["days"], "252일")
+check("252일 특별퇴직공제금 0원", res2["special"], "0원")
+check("1,008일 특별퇴직공제금 100,000원", res2["special1008"], "100,000원")
+check("1,008일 특별퇴직공제금 안내", "4년 이상 7년 미만" in res2["special1008_note"], True)
 check("252일 충족 안내", "요건을 충족" in res2["status"], True)
 check("진행률", res2["pct"], "100%")
 check("진행바 너비", res2["width"], "100%")

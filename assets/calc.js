@@ -56,6 +56,31 @@
     { id: 'from1998', label: '1998년 ~ 2006년', unit: 2000, total: 2100, note: '부가금 100원 포함 총 2,100원' }
   ];
 
+  /* 특별퇴직공제금 — 적립일수 구간별 추가 지급 (건설근로자공제회, 2026-09-30 4년 구간 신설)
+   * 1년 = 252일 환산(시행규칙 제18조). 퇴직공제금을 청구하면 별도 신청 없이 함께 지급된다. */
+  var TOEJIK_SPECIAL = [
+    { minDays: 1008, amount: 100000, label: '4년 이상 7년 미만' },
+    { minDays: 1764, amount: 300000, label: '7년 이상 10년 미만' },
+    { minDays: 2520, amount: 500000, label: '10년 이상 15년 미만' },
+    { minDays: 3780, amount: 1000000, label: '15년 이상' }
+  ];
+
+  function specialToejik(totalDays) {
+    var d = Math.max(0, Math.floor(num(totalDays, 0)));
+    var cur = null;
+    var next = null;
+    for (var i = 0; i < TOEJIK_SPECIAL.length; i++) {
+      if (d >= TOEJIK_SPECIAL[i].minDays) cur = TOEJIK_SPECIAL[i];
+      else if (!next) next = TOEJIK_SPECIAL[i];
+    }
+    return {
+      amount: cur ? cur.amount : 0,
+      label: cur ? cur.label : '',
+      nextDays: next ? next.minDays - d : 0,
+      nextAmount: next ? next.amount : 0
+    };
+  }
+
   function num(value, fallback) {
     if (value === null || value === undefined) return fallback;
     var cleaned = String(value).replace(/[^0-9.\-]/g, '');
@@ -431,7 +456,8 @@
       principal: principal,
       meets252: totalDays >= 252,
       remaining: totalDays >= 252 ? 0 : 252 - totalDays,
-      progressPercent: Math.min(100, Math.round((totalDays / 252) * 1000) / 10)
+      progressPercent: Math.min(100, Math.round((totalDays / 252) * 1000) / 10),
+      special: specialToejik(totalDays)
     };
   }
 
@@ -513,6 +539,7 @@
   root.IldangCalc = {
     RATES: RATES,
     TOEJIK_TIERS: TOEJIK_TIERS,
+    TOEJIK_SPECIAL: TOEJIK_SPECIAL,
     num: num,
     clampInt: clampInt,
     floorTo: floorTo,
@@ -524,6 +551,7 @@
     severanceSummaryText: severanceSummaryText,
     explainPay: explainPay,
     computeToejik: computeToejik,
+    specialToejik: specialToejik,
     summaryText: summaryText,
     resultParams: resultParams,
     parseParams: parseParams,
