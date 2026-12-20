@@ -8,6 +8,7 @@
 - 외부 의존(스크립트/폰트 CDN) 여부
 실행: python3 sites/niche-calc-01/test/test_site.py
 """
+import html as html_mod
 import json
 import pathlib
 import re
@@ -253,6 +254,27 @@ def main():
         fail("index.html: 결과 공유 버튼 없음")
     else:
         print("  PASS  index.html — 결과 공유 버튼")
+
+    print("== FAQ 화면·구조화 데이터 정합성 ==")
+    faq_html = (BASE / "toejikgeum.html").read_text(encoding="utf-8")
+    c2 = Checker()
+    c2.feed(faq_html)
+    faq_blocks = [json.loads(b) for b in c2.ld_json if json.loads(b).get("@type") == "FAQPage"]
+    if not faq_blocks:
+        fail("toejikgeum.html: FAQPage JSON-LD 없음")
+    else:
+        ld_q = [" ".join(q["name"].split()) for q in faq_blocks[0]["mainEntity"]]
+        ld_a = [" ".join(q["acceptedAnswer"]["text"].split()) for q in faq_blocks[0]["mainEntity"]]
+        vis = re.search(r'<div class="faq">(.*?)</div>\s*<h2 id="sources">', faq_html, re.S)
+        vis_html = vis.group(1) if vis else ""
+        summaries = [" ".join(html_mod.unescape(re.sub(r"<[^>]+>", "", x)).split()) for x in re.findall(r"<summary>(.*?)</summary>", vis_html, re.S)]
+        answers = [" ".join(html_mod.unescape(re.sub(r"<[^>]+>", "", x)).split()) for x in re.findall(r'<div class="answer">\s*<p>(.*?)</p>', vis_html, re.S)]
+        if ld_q != summaries:
+            fail(f"toejikgeum.html: FAQ 질문 불일치 — JSON-LD {len(ld_q)}개 / 화면 {len(summaries)}개")
+        elif ld_a != answers:
+            fail("toejikgeum.html: FAQ 답변 불일치 — JSON-LD / 화면")
+        else:
+            print(f"  PASS  toejikgeum.html — FAQ {len(ld_q)}문항 질문·답변 일치")
 
     print("== 본문 분량 ==")
     for name in ["index.html", "toejik.html", "toejikgeum.html", "insurance.html", "about.html", "privacy.html", "contact.html"]:
