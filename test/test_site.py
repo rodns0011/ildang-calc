@@ -256,25 +256,42 @@ def main():
         print("  PASS  index.html — 결과 공유 버튼")
 
     print("== FAQ 화면·구조화 데이터 정합성 ==")
-    faq_html = (BASE / "toejikgeum.html").read_text(encoding="utf-8")
-    c2 = Checker()
-    c2.feed(faq_html)
-    faq_blocks = [json.loads(b) for b in c2.ld_json if json.loads(b).get("@type") == "FAQPage"]
-    if not faq_blocks:
-        fail("toejikgeum.html: FAQPage JSON-LD 없음")
-    else:
+
+    def _strip(x):
+        x = re.sub(r"<br\s*/?>", " ", x)
+        x = re.sub(r"</p>\s*<p[^>]*>", " ", x)
+        x = re.sub(r"<[^>]+>", "", x)
+        return " ".join(html_mod.unescape(x).split())
+
+    for name in ["index.html", "toejik.html", "toejikgeum.html", "insurance.html"]:
+        faq_html = (BASE / name).read_text(encoding="utf-8")
+        c2 = Checker()
+        c2.feed(faq_html)
+        faq_blocks = [json.loads(b) for b in c2.ld_json if json.loads(b).get("@type") == "FAQPage"]
+        if not faq_blocks:
+            fail(f"{name}: FAQPage JSON-LD 없음")
+            continue
+        blk = re.search(r'<div class="faq">(.*?)(?:<!--.*?-->\s*)?<h2 id="sources">', faq_html, re.S)
+        vis_html = blk.group(1) if blk else ""
+        pairs = re.findall(r"<details[^>]*>\s*<summary[^>]*>(.*?)</summary>(.*?)</details>", vis_html, re.S)
+        summaries = [_strip(q) for q, _ in pairs]
+        answers = [_strip(a) for _, a in pairs]
         ld_q = [" ".join(q["name"].split()) for q in faq_blocks[0]["mainEntity"]]
         ld_a = [" ".join(q["acceptedAnswer"]["text"].split()) for q in faq_blocks[0]["mainEntity"]]
-        vis = re.search(r'<div class="faq">(.*?)</div>\s*<h2 id="sources">', faq_html, re.S)
-        vis_html = vis.group(1) if vis else ""
-        summaries = [" ".join(html_mod.unescape(re.sub(r"<[^>]+>", "", x)).split()) for x in re.findall(r"<summary>(.*?)</summary>", vis_html, re.S)]
-        answers = [" ".join(html_mod.unescape(re.sub(r"<[^>]+>", "", x)).split()) for x in re.findall(r'<div class="answer">\s*<p>(.*?)</p>', vis_html, re.S)]
-        if ld_q != summaries:
-            fail(f"toejikgeum.html: FAQ 질문 불일치 — JSON-LD {len(ld_q)}개 / 화면 {len(summaries)}개")
+        if not summaries:
+            fail(f"{name}: 화면 FAQ(div.faq) 없음")
+        elif ld_q != summaries:
+            fail(f"{name}: FAQ 질문 불일치 — JSON-LD {len(ld_q)}개 / 화면 {len(summaries)}개")
+            for i, (a, b) in enumerate(zip(summaries, ld_q)):
+                if a != b:
+                    fail(f"   질문 {i}: 화면 '{a}' != JSON-LD '{b}'")
         elif ld_a != answers:
-            fail("toejikgeum.html: FAQ 답변 불일치 — JSON-LD / 화면")
+            fail(f"{name}: FAQ 답변 불일치 — JSON-LD / 화면")
+            for i, (a, b) in enumerate(zip(answers, ld_a)):
+                if a != b:
+                    fail(f"   답변 {i}: 화면 '{a[:70]}...' != JSON-LD '{b[:70]}...'")
         else:
-            print(f"  PASS  toejikgeum.html — FAQ {len(ld_q)}문항 질문·답변 일치")
+            print(f"  PASS  {name} — FAQ {len(ld_q)}문항 질문·답변 일치")
 
     print("== 본문 분량 ==")
     for name in ["index.html", "toejik.html", "toejikgeum.html", "insurance.html", "about.html", "privacy.html", "contact.html"]:
