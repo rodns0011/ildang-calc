@@ -461,6 +461,53 @@
     };
   }
 
+  /* 청구 요건 판정 (건설근로자법 제14조 제1항)
+   * opts = { totalDays: n, age: n | '' , retired: bool }
+   *  - 적립일수 252일 이상: 건설업에서 퇴직하거나 만 60세에 이름 → 청구 가능 (제1호)
+   *  - 적립일수 252일 미만: 만 65세 이상 → 청구 가능 (제2호)
+   *  - 사망은 적립일수·나이와 관계없이 유족이 청구 (제3호) — 화면 안내 문구로 표시 */
+  function toejikClaim(opts) {
+    var o = opts || {};
+    var totalDays = clampInt(o.totalDays, 0, 1000000, 0);
+    var ageRaw = o.age;
+    var age = (ageRaw === '' || ageRaw === null || ageRaw === undefined) ? null : num(ageRaw, NaN);
+    if (age !== null && (isNaN(age) || age < 0 || age > 120)) age = null;
+    if (age === null) {
+      return {
+        known: false,
+        eligible: null,
+        text: totalDays > 0
+          ? '만 나이를 입력하면 지금 청구할 수 있는지 판정합니다.'
+          : '시기별 적립일수와 만 나이를 입력하면 지금 청구할 수 있는지 판정합니다.'
+      };
+    }
+    age = Math.floor(age);
+    var retired = !!o.retired;
+    if (totalDays >= 252) {
+      if (retired) {
+        return { known: true, eligible: true,
+          text: '지금 청구할 수 있어요 — 적립일수 252일 이상이고 건설업에서 퇴직했기 때문입니다(건설근로자법 제14조 제1항 제1호). 퇴직 사유를 증명하는 서류가 필요합니다.' };
+      }
+      if (age >= 60) {
+        return { known: true, eligible: true,
+          text: '지금 청구할 수 있어요 — 적립일수 252일 이상이고 만 60세에 이르렀기 때문입니다(건설근로자법 제14조 제1항 제1호).' };
+      }
+      return { known: true, eligible: false,
+        text: '아직 청구 대상이 아니에요 — 252일 요건은 채웠지만, 건설업에서 퇴직하거나 만 60세(현재 ' + age + '세, ' + (60 - age) + '년 후)가 되어야 청구할 수 있습니다(건설근로자법 제14조 제1항 제1호). 적립일수가 252일 이상이면 일을 계속해도 만 60세에 청구할 수 있습니다.' };
+    }
+    if (age >= 65) {
+      return { known: true, eligible: true,
+        text: '지금 청구할 수 있어요 — 적립일수는 252일 미만이지만 만 65세 이상이기 때문입니다(건설근로자법 제14조 제1항 제2호).' };
+    }
+    var remain = 252 - totalDays;
+    if (age >= 60) {
+      return { known: true, eligible: false,
+        text: '아직 청구 대상이 아니에요 — 252일까지 ' + formatWon(remain) + '일이 부족합니다. 만 60세 이상이어도 적립일수가 252일 이상이어야 청구할 수 있으므로, 252일을 채우거나 만 65세(' + (65 - age) + '년 후)가 되어야 합니다.' };
+    }
+    return { known: true, eligible: false,
+      text: '아직 청구 대상이 아니에요 — 252일까지 ' + formatWon(remain) + '일이 부족합니다. 일을 더 해 252일을 채우면 건설업에서 퇴직할 때 청구할 수 있고, 지금 청구하려면 만 65세(' + (65 - age) + '년 후)가 되어야 합니다.' };
+  }
+
   /* 계산 결과 한 줄 요약 — 결과 복사·공유용 */
   function summaryText(r) {
     if (!r) return '';
@@ -551,6 +598,7 @@
     severanceSummaryText: severanceSummaryText,
     explainPay: explainPay,
     computeToejik: computeToejik,
+    toejikClaim: toejikClaim,
     specialToejik: specialToejik,
     summaryText: summaryText,
     resultParams: resultParams,

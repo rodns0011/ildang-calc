@@ -369,6 +369,32 @@ IldangApp.renderToejik(doc);
 OUT.old_principal = txt('t-principal');
 OUT.old_rows = g('t-breakdown').children.length ? g('t-breakdown').children[0].children.length : 0;
 
+g('t-after2026').value = '152';
+g('t-from2020').value = '100';
+g('t-from2008').value = '';
+g('t-age').value = '45';
+g('t-claim-status').value = 'working';
+IldangApp.renderToejik(doc);
+OUT.claim_45_working = txt('t-claim');
+OUT.claim_45_working_class = g('t-claim').classList.contains('ok');
+
+g('t-claim-status').value = 'retired';
+IldangApp.renderToejik(doc);
+OUT.claim_45_retired = txt('t-claim');
+OUT.claim_45_retired_class = g('t-claim').classList.contains('ok');
+
+g('t-age').value = '65';
+g('t-claim-status').value = 'working';
+g('t-after2026').value = '';
+g('t-from2020').value = '100';
+IldangApp.renderToejik(doc);
+OUT.claim_65_100 = txt('t-claim');
+OUT.claim_65_100_class = g('t-claim').classList.contains('ok');
+
+g('t-age').value = '';
+IldangApp.renderToejik(doc);
+OUT.claim_noage = txt('t-claim');
+
 IldangApp.initToejik(doc);
 OUT.init_ok = true;
 """
@@ -392,6 +418,10 @@ check("100일 진행률", res2["p100_pct"], "39.7%")
 check("2008~2017 4,000원 적용", res2["old_principal"], "40,000원")
 check("이전 시기 행 1개", res2["old_rows"], 1)
 check("initToejik 예외 없음", res2["init_ok"], True)
+check("청구 판정: 252일·45세·재직 → 60세 안내·ok 아님", ("아직" in res2["claim_45_working"] and "만 60세" in res2["claim_45_working"] and res2["claim_45_working_class"] is False), True)
+check("청구 판정: 252일·45세·퇴직 → 청구 가능·ok", ("지금 청구할 수 있어요" in res2["claim_45_retired"] and res2["claim_45_retired_class"] is True), True)
+check("청구 판정: 100일·65세 → 청구 가능·ok", ("지금 청구할 수 있어요" in res2["claim_65_100"] and res2["claim_65_100_class"] is True), True)
+check("청구 판정: 나이 미입력 → 입력 안내", ("만 나이를 입력하면" in res2["claim_noage"]), True)
 
 print("== insurance.html 요소 연결 ==")
 INSURANCE_SCENARIO = r"""

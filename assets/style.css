@@ -790,6 +790,7 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 .check-row.is-off { opacity: .5; cursor: not-allowed; }
 .check-row.is-off input { cursor: not-allowed; }
 #t-status.ok { color: var(--brand-deep); font-weight: 700; }
+#t-claim.ok { color: var(--brand-deep); font-weight: 700; }
 
 /* 퇴직공제 내역 표: 좁은 화면에서 줄바꿈 허용 */
 #t-breakdown { min-width: 0; }

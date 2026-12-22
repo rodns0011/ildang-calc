@@ -413,6 +413,21 @@
       }
     }
 
+    /* 청구 요건 판정 — 만 나이·현재 상황으로 지금 받을 수 있는지 안내 */
+    var claimEl = doc.getElementById('t-claim');
+    if (claimEl) {
+      var ageEl = doc.getElementById('t-age');
+      var stateEl = doc.getElementById('t-claim-status');
+      var claim = Calc.toejikClaim({
+        totalDays: r.totalDays,
+        age: ageEl ? ageEl.value : '',
+        retired: !!(stateEl && stateEl.value === 'retired')
+      });
+      claimEl.textContent = claim.text;
+      if (claim.eligible === true) addClass(claimEl, 'ok');
+      else removeClass(claimEl, 'ok');
+    }
+
     /* 구간별 내역 */
     var table = doc.getElementById('t-breakdown');
     if (table && doc.createElement) {
@@ -457,6 +472,14 @@
       if (el && el.addEventListener) {
         el.addEventListener('input', function () { renderToejik(doc); });
         el.addEventListener('change', function () { renderToejik(doc); });
+      }
+    }
+    var extra = ['t-age', 't-claim-status'];
+    for (var k = 0; k < extra.length; k++) {
+      var x = doc.getElementById(extra[k]);
+      if (x && x.addEventListener) {
+        x.addEventListener('input', function () { renderToejik(doc); });
+        x.addEventListener('change', function () { renderToejik(doc); });
       }
     }
     renderToejik(doc);
