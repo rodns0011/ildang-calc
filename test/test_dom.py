@@ -395,6 +395,19 @@ g('t-age').value = '';
 IldangApp.renderToejik(doc);
 OUT.claim_noage = txt('t-claim');
 
+g('t-after2026').value = '252';
+g('t-from2020').value = '';
+g('t-rate').value = '0.38';
+g('t-months').value = '12';
+IldangApp.renderToejik(doc);
+OUT.int_12m = txt('t-interest-out');
+OUT.int_12m_ok = g('t-interest-out').classList.contains('ok');
+
+g('t-months').value = '';
+IldangApp.renderToejik(doc);
+OUT.int_empty = txt('t-interest-out');
+OUT.int_empty_ok = g('t-interest-out').classList.contains('ok');
+
 IldangApp.initToejik(doc);
 OUT.init_ok = true;
 """
@@ -422,6 +435,8 @@ check("청구 판정: 252일·45세·재직 → 60세 안내·ok 아님", ("아�
 check("청구 판정: 252일·45세·퇴직 → 청구 가능·ok", ("지금 청구할 수 있어요" in res2["claim_45_retired"] and res2["claim_45_retired_class"] is True), True)
 check("청구 판정: 100일·65세 → 청구 가능·ok", ("지금 청구할 수 있어요" in res2["claim_65_100"] and res2["claim_65_100_class"] is True), True)
 check("청구 판정: 나이 미입력 → 입력 안내", ("만 나이를 입력하면" in res2["claim_noage"]), True)
+check("이자 추정: 252일·월 0.38%·12개월 → 약 96,222원·ok", ("96,222원" in res2["int_12m"] and res2["int_12m_ok"] is True), True)
+check("이자 추정: 기간 비움 → 입력 안내·ok 아님", ("평균 보관기간" in res2["int_empty"] and res2["int_empty_ok"] is False), True)
 
 print("== insurance.html 요소 연결 ==")
 INSURANCE_SCENARIO = r"""

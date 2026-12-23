@@ -297,6 +297,21 @@ check("3.3% 단계 5개", len(steps) == 5, len(steps))
 check("3.3% 소득세 6,000원", "6,000원" in steps[1], steps[1])
 check("계산 과정 없는 입력은 빈 목록", json.loads(ctx.eval("JSON.stringify(IldangCalc.explainPay(null))")) == [], True)
 
+print("== 퇴직공제금 월복리 이자 참고 추정 (시행령 제14조 제2항) ==")
+def ti(**kw):
+    return json.loads(ctx.eval(f"JSON.stringify(IldangCalc.toejikInterest({json.dumps(kw)}))"))
+
+r = ti(principal=2066400, monthlyRate=0.38, months=12)
+check("원금 2,066,400·월 0.38%·12개월 이자 96,222원", r["known"] is True and r["interest"] == 96222, r)
+check("연환산 약 4.66%", r["annualRate"] == 4.66, r["annualRate"])
+check("원금+이자 합계 2,162,622원", r["total"] == 2162622, r["total"])
+r0 = ti(principal=2066400, monthlyRate=0.38, months="")
+check("보관기간 비우면 known=False·이자 0원", r0["known"] is False and r0["interest"] == 0, r0)
+rdef = ti(principal=1000000, months=0)
+check("기본 월이율 0.38%·0개월 이자 0원", rdef["monthlyRate"] == 0.38 and rdef["interest"] == 0, rdef)
+rneg = ti(principal=1000000, monthlyRate=-1, months=12)
+check("음수 이율은 기본값 0.38% 보정", rneg["monthlyRate"] == 0.38 and rneg["interest"] == 46565, rneg)
+
 print()
 if failures:
     print(f"실패 {len(failures)}건")

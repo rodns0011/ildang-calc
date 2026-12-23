@@ -428,6 +428,30 @@
       else removeClass(claimEl, 'ok');
     }
 
+    /* 월복리 이자 참고 추정 — 평균 보관기간 기준 근사치 */
+    var interestEl = doc.getElementById('t-interest-out');
+    if (interestEl) {
+      var rateEl = doc.getElementById('t-rate');
+      var monthsEl = doc.getElementById('t-months');
+      var est = Calc.toejikInterest({
+        principal: r.principal,
+        monthlyRate: rateEl ? rateEl.value : '',
+        months: monthsEl ? monthsEl.value : ''
+      });
+      if (!est.known) {
+        interestEl.textContent = r.principal > 0
+          ? '평균 보관기간(개월)을 입력하면 월 기준이자율 ' + est.monthlyRate + '%(연환산 약 ' + est.annualRate + '%) 기준 참고 이자와 합계를 보여 줍니다.'
+          : '적립일수와 평균 보관기간(개월)을 입력하면 월복리 이자 참고 추정액을 계산합니다.';
+        removeClass(interestEl, 'ok');
+      } else {
+        var withSpecial = est.total + r.special.amount;
+        interestEl.textContent = '참고 이자 약 ' + Calc.formatWon(est.interest) + '원 · 원금+이자 약 ' + Calc.formatWon(est.total) + '원' +
+          (r.special.amount > 0 ? ' (특별퇴직공제금 포함 약 ' + Calc.formatWon(withSpecial) + '원)' : '') +
+          ' — 월 ' + est.monthlyRate + '% 복리 × ' + est.months + '개월, 세전·대부금 차감 전 참고값';
+        addClass(interestEl, 'ok');
+      }
+    }
+
     /* 구간별 내역 */
     var table = doc.getElementById('t-breakdown');
     if (table && doc.createElement) {
@@ -474,7 +498,7 @@
         el.addEventListener('change', function () { renderToejik(doc); });
       }
     }
-    var extra = ['t-age', 't-claim-status'];
+    var extra = ['t-age', 't-claim-status', 't-rate', 't-months'];
     for (var k = 0; k < extra.length; k++) {
       var x = doc.getElementById(extra[k]);
       if (x && x.addEventListener) {

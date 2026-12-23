@@ -508,6 +508,46 @@
       text: '아직 청구 대상이 아니에요 — 252일까지 ' + formatWon(remain) + '일이 부족합니다. 일을 더 해 252일을 채우면 건설업에서 퇴직할 때 청구할 수 있고, 지금 청구하려면 만 65세(' + (65 - age) + '년 후)가 되어야 합니다.' };
   }
 
+  /* 월복리 이자 참고 추정 (건설근로자법 시행령 제14조 제2항)
+   * 2025년도 월 기준이자율 0.38%(연환산 약 4.63%) — 2026년도 이율 고시 전까지 적용.
+   * 납부일별 이율이 다르므로 평균 보관기간 기준 참고용 근사치만 계산한다. */
+  var TOEJIK_MONTHLY_RATE = 0.38;
+
+  function toejikInterest(opts) {
+    var o = opts || {};
+    var principal = Math.max(0, Math.floor(num(o.principal, 0)));
+    var rateRaw = (o.monthlyRate === '' || o.monthlyRate === null || o.monthlyRate === undefined)
+      ? TOEJIK_MONTHLY_RATE : num(o.monthlyRate, TOEJIK_MONTHLY_RATE);
+    if (!isFinite(rateRaw) || rateRaw < 0 || rateRaw > 5) rateRaw = TOEJIK_MONTHLY_RATE;
+    var monthsRaw = (o.months === '' || o.months === null || o.months === undefined)
+      ? null : num(o.months, NaN);
+    if (monthsRaw !== null && (!isFinite(monthsRaw) || monthsRaw < 0 || monthsRaw > 600)) monthsRaw = null;
+    if (principal <= 0 || monthsRaw === null) {
+      return {
+        known: false,
+        principal: principal,
+        monthlyRate: rateRaw,
+        months: monthsRaw,
+        interest: 0,
+        total: principal,
+        annualRate: Math.round((Math.pow(1 + rateRaw / 100, 12) - 1) * 10000) / 100
+      };
+    }
+    var months = Math.floor(monthsRaw);
+    var r = rateRaw / 100;
+    var factor = Math.pow(1 + r, months);
+    var interest = Math.floor(principal * (factor - 1));
+    return {
+      known: true,
+      principal: principal,
+      monthlyRate: rateRaw,
+      months: months,
+      interest: interest,
+      total: principal + interest,
+      annualRate: Math.round((Math.pow(1 + r, 12) - 1) * 10000) / 100
+    };
+  }
+
   /* 계산 결과 한 줄 요약 — 결과 복사·공유용 */
   function summaryText(r) {
     if (!r) return '';
@@ -587,6 +627,7 @@
     RATES: RATES,
     TOEJIK_TIERS: TOEJIK_TIERS,
     TOEJIK_SPECIAL: TOEJIK_SPECIAL,
+    TOEJIK_MONTHLY_RATE: TOEJIK_MONTHLY_RATE,
     num: num,
     clampInt: clampInt,
     floorTo: floorTo,
@@ -599,6 +640,7 @@
     explainPay: explainPay,
     computeToejik: computeToejik,
     toejikClaim: toejikClaim,
+    toejikInterest: toejikInterest,
     specialToejik: specialToejik,
     summaryText: summaryText,
     resultParams: resultParams,
