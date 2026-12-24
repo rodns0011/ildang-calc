@@ -548,6 +548,107 @@
     };
   }
 
+  /* 퇴직공제금 결과 한 줄 요약 — 결과 복사·공유용 */
+  function toejikSummaryText(r, interest) {
+    if (!r) return '';
+    var text = '퇴직공제금 예상 원금 ' + formatWon(r.principal) + '원 (적립 ' + formatWon(r.totalDays) + '일';
+    if (r.totalDays >= 252) text += ' · 252일 요건 충족';
+    else if (r.totalDays > 0) text += ' · 252일까지 ' + formatWon(r.remaining) + '일 남음';
+    text += ')';
+    if (r.special && r.special.amount > 0) {
+      text += ' · 특별퇴직공제금 ' + formatWon(r.special.amount) + '원';
+    }
+    if (interest && interest.known) {
+      text += ' · 참고 이자 약 ' + formatWon(interest.interest) + '원 (월 ' + interest.monthlyRate + '% × ' + interest.months + '개월)';
+    }
+    return text;
+  }
+
+  /* 퇴직공제금 결과를 링크로 공유하기 위한 주소 파라미터
+   * (?a=152&b=100&age=45&st=1&rt=0.38&mo=24) — 0이거나 비어 있는 항목은 뺀다.
+   *  a 2026.4.1. 이후 · b 2020.5.27.~2026.3.31. · c 2018~2020.5.26. · f 2008~2017 · y 2007 · o 1998~2006 */
+  var TOEJIK_PARAM_KEYS = { after2026: 'a', from2020: 'b', from2018: 'c', from2008: 'f', y2007: 'y', from1998: 'o' };
+
+  function toejikParams(days, opts) {
+    var d = days || {};
+    var o = opts || {};
+    var parts = [];
+    for (var i = 0; i < TOEJIK_TIERS.length; i++) {
+      var id = TOEJIK_TIERS[i].id;
+      var nDays = clampInt(d[id], 0, 100000, 0);
+      if (nDays > 0) parts.push(TOEJIK_PARAM_KEYS[id] + '=' + nDays);
+    }
+    var ageRaw = o.age;
+    if (!(ageRaw === '' || ageRaw === null || ageRaw === undefined)) {
+      var age = num(ageRaw, NaN);
+      if (isFinite(age) && age >= 0 && age <= 120) parts.push('age=' + Math.floor(age));
+    }
+    if (o.retired) parts.push('st=1');
+    var rateRaw = o.monthlyRate;
+    if (!(rateRaw === '' || rateRaw === null || rateRaw === undefined)) {
+      var rt = num(rateRaw, NaN);
+      if (isFinite(rt) && rt >= 0 && rt <= 5 && rt !== TOEJIK_MONTHLY_RATE) parts.push('rt=' + rt);
+    }
+    var monthsRaw = o.months;
+    if (!(monthsRaw === '' || monthsRaw === null || monthsRaw === undefined)) {
+      var mo = num(monthsRaw, NaN);
+      if (isFinite(mo) && mo >= 0 && mo <= 600) parts.push('mo=' + Math.floor(mo));
+    }
+    return parts.join('&');
+  }
+
+  /* 공유받은 퇴직공제금 링크의 파라미터를 입력값으로 되돌린다. 해당 항목이 없으면 null */
+  function parseToejikParams(search) {
+    var q = String(search || '');
+    var at = q.indexOf('?');
+    if (at >= 0) q = q.slice(at + 1);
+    at = q.indexOf('#');
+    if (at >= 0) q = q.slice(0, at);
+    if (!q) return null;
+
+    var map = {};
+    var pairs = q.split('&');
+    for (var i = 0; i < pairs.length; i++) {
+      if (!pairs[i]) continue;
+      var eq = pairs[i].indexOf('=');
+      if (eq < 0) continue;
+      map[decodeURIComponent(pairs[i].slice(0, eq))] = decodeURIComponent(pairs[i].slice(eq + 1));
+    }
+
+    var keys = ['a', 'b', 'c', 'f', 'y', 'o', 'age', 'st', 'rt', 'mo'];
+    var found = false;
+    for (var k = 0; k < keys.length; k++) {
+      if (map[keys[k]] !== undefined) { found = true; break; }
+    }
+    if (!found) return null;
+
+    var days = {};
+    for (var j = 0; j < TOEJIK_TIERS.length; j++) {
+      var tier = TOEJIK_TIERS[j];
+      var raw = map[TOEJIK_PARAM_KEYS[tier.id]];
+      days[tier.id] = clampInt(raw === undefined ? 0 : raw, 0, 100000, 0);
+    }
+    var ageVal = null;
+    if (map.age !== undefined) {
+      var a = num(map.age, NaN);
+      if (isFinite(a) && a >= 0 && a <= 120) ageVal = Math.floor(a);
+    }
+    var rateVal = (map.rt === undefined) ? null : num(map.rt, NaN);
+    if (rateVal !== null && (!isFinite(rateVal) || rateVal < 0 || rateVal > 5)) rateVal = null;
+    var monthsVal = null;
+    if (map.mo !== undefined) {
+      var mo = num(map.mo, NaN);
+      if (isFinite(mo) && mo >= 0 && mo <= 600) monthsVal = Math.floor(mo);
+    }
+    return {
+      days: days,
+      age: ageVal,
+      retired: map.st === '1',
+      monthlyRate: rateVal,
+      months: monthsVal
+    };
+  }
+
   /* 계산 결과 한 줄 요약 — 결과 복사·공유용 */
   function summaryText(r) {
     if (!r) return '';
@@ -641,6 +742,9 @@
     computeToejik: computeToejik,
     toejikClaim: toejikClaim,
     toejikInterest: toejikInterest,
+    toejikSummaryText: toejikSummaryText,
+    toejikParams: toejikParams,
+    parseToejikParams: parseToejikParams,
     specialToejik: specialToejik,
     summaryText: summaryText,
     resultParams: resultParams,

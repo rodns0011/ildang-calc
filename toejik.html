@@ -40,7 +40,7 @@
   "description": "건설현장 근무 시기별 일수로 퇴직공제 적립일수, 예상 퇴직공제금 원금, 252일 지급 요건 충족 여부를 계산합니다.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
   "datePublished": "2026-12-05",
-  "dateModified": "2026-12-23",
+  "dateModified": "2026-12-24",
   "publisher": { "@type": "Organization", "name": "일당계산소", "url": "https://rodns0011.github.io/ildang-calc/" }
 }
 </script>
@@ -307,6 +307,13 @@
           </table>
         </div>
       </div>
+      <div class="result-actions">
+        <button type="button" class="btn-copy" id="t-copy-result">결과 복사</button>
+        <button type="button" class="btn-share" id="t-share-result">결과 공유</button>
+        <span class="copy-status" id="t-copy-status" role="status" aria-live="polite"></span>
+        <span class="copy-status" id="t-share-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="small" style="margin:6px 0 0">‘결과 복사’는 계산 한 줄을, ‘결과 공유’는 입력한 값(시기별 일수·만 나이·현재 상황·이자 설정)이 담긴 링크를 함께 보냅니다. 받은 사람은 같은 값으로 바로 다시 계산됩니다.</p>
       <ul class="notes" id="calc-notes" style="margin-top:14px">
         <li>이 계산기는 적립 원금과 특별퇴직공제금(2026년 9월 30일 확대 기준)을 계산합니다. 실제 지급액은 운용수익(월복리 이자)이 더해지고 퇴직소득세와 미상환 대부금이 빠진 금액입니다.</li>
         <li class="warn">일액은 근무일이 아니라 그 공사의 입찰공고일(입찰공고가 없으면 도급계약 체결 시점) 기준입니다.</li>

@@ -438,6 +438,79 @@ check("청구 판정: 나이 미입력 → 입력 안내", ("만 나이를 입�
 check("이자 추정: 252일·월 0.38%·12개월 → 약 96,222원·ok", ("96,222원" in res2["int_12m"] and res2["int_12m_ok"] is True), True)
 check("이자 추정: 기간 비움 → 입력 안내·ok 아님", ("평균 보관기간" in res2["int_empty"] and res2["int_empty_ok"] is False), True)
 
+print("== toejik.html 결과 복사·공유 (입력값 링크) ==")
+TOEJIK_SHARE_SCENARIO = r"""
+var OUT = {};
+var doc = window.document;
+window.history = { urls: [], replaceState: function (a, b, url) { this.urls.push(String(url)); } };
+window.location = { origin: 'https://rodns0011.github.io', pathname: '/ildang-calc/toejik.html',
+                   host: 'rodns0011.github.io', protocol: 'https:',
+                   search: '?a=152&b=100&age=45&st=1&mo=24' };
+var sharedPayload = null, copiedText = null;
+window.navigator = {
+  share: function (p) { sharedPayload = p; return { then: function (ok) { ok(); return this; } }; },
+  clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } }
+};
+
+IldangApp.initToejik(doc);
+OUT.url_a = String(g('t-after2026').value);
+OUT.url_b = String(g('t-from2020').value);
+OUT.url_age = String(g('t-age').value);
+OUT.url_st = String(g('t-claim-status').value);
+OUT.url_months = String(g('t-months').value);
+OUT.principal = txt('t-principal');
+OUT.claim = txt('t-claim');
+OUT.synced = window.history.urls.length ? window.history.urls[window.history.urls.length - 1] : '';
+
+var url = IldangApp.shareToejikResult(doc);
+OUT.share_url = url;
+OUT.share_title = sharedPayload ? sharedPayload.title : '';
+OUT.share_text = sharedPayload ? sharedPayload.text : '';
+OUT.share_link = sharedPayload ? sharedPayload.url : '';
+OUT.share_status = txt('t-share-status');
+
+OUT.copy_text = IldangApp.copyToejikResult(doc);
+OUT.copy_status = txt('t-copy-status');
+
+// 공유 시트가 없는 브라우저: 결과 + 링크를 복사
+window.navigator = { clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } } };
+IldangApp.shareToejikResult(doc);
+OUT.copied_has_url = copiedText ? copiedText.indexOf('https://rodns0011.github.io/ildang-calc/toejik.html?a=152&b=100&age=45&st=1&mo=24') >= 0 : false;
+OUT.fallback_status = txt('t-share-status');
+
+// 입력이 없을 때 복사
+window.navigator = {};
+g('t-after2026').value = '';
+g('t-from2020').value = '';
+g('t-age').value = '';
+g('t-months').value = '';
+IldangApp.renderToejik(doc);
+OUT.empty_copy = IldangApp.copyToejikResult(doc);
+"""
+
+share2 = run(toejik_html, ids_of(toejik_html), [], TOEJIK_SHARE_SCENARIO)
+check("링크로 열면 2026년 일수 복원", share2["url_a"], "152")
+check("링크로 열면 2020~2026년 일수 복원", share2["url_b"], "100")
+check("링크로 열면 만 나이 복원", share2["url_age"], "45")
+check("링크로 열면 퇴직 선택 복원", share2["url_st"], "retired")
+check("링크로 열면 보관기간 복원", share2["url_months"], "24")
+check("링크로 열면 원금 재계산", share2["principal"], "1,866,400원")
+check("링크로 열면 청구 판정 재계산", "지금 청구할 수 있어요" in share2["claim"], True)
+check("주소창 동기화", share2["synced"], "/ildang-calc/toejik.html?a=152&b=100&age=45&st=1&mo=24")
+check("공유 링크에 입력값 포함", share2["share_url"], "https://rodns0011.github.io/ildang-calc/toejik.html?a=152&b=100&age=45&st=1&mo=24")
+check("공유 제목", share2["share_title"], "건설근로자 퇴직공제금 계산 결과")
+check("공유 본문: 원금·이자", share2["share_text"],
+      "퇴직공제금 예상 원금 1,866,400원 (적립 252일 · 252일 요건 충족) · 참고 이자 약 177,865원 (월 0.38% × 24개월)")
+check("공유 완료 안내", share2["share_status"], "공유했습니다.")
+check("복사 문장", share2["copy_text"],
+      "퇴직공제금 예상 원금 1,866,400원 (적립 252일 · 252일 요건 충족) · 참고 이자 약 177,865원 (월 0.38% × 24개월)")
+check("복사 완료 안내", share2["copy_status"], "복사했습니다.")
+check("공유 미지원 시 링크 복사", share2["copied_has_url"], True)
+check("공유 미지원 안내", "복사했습니다" in share2["fallback_status"], True)
+check("입력 없이 복사하면 0원 요약", share2["empty_copy"],
+      "퇴직공제금 예상 원금 0원 (적립 0일)")
+check("퇴직공제금 복사·공유 버튼", ('id="t-copy-result"' in toejik_html and 'id="t-share-result"' in toejik_html), True)
+
 print("== insurance.html 요소 연결 ==")
 INSURANCE_SCENARIO = r"""
 var OUT = {};

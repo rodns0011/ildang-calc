@@ -312,6 +312,36 @@ check("기본 월이율 0.38%·0개월 이자 0원", rdef["monthlyRate"] == 0.38
 rneg = ti(principal=1000000, monthlyRate=-1, months=12)
 check("음수 이율은 기본값 0.38% 보정", rneg["monthlyRate"] == 0.38 and rneg["interest"] == 46565, rneg)
 
+print("== 퇴직공제금 결과 복사·공유 (요약 문장·링크 파라미터) ==")
+def js(expr):
+    return json.loads(ctx.eval("JSON.stringify(" + expr + ")"))
+
+s1 = ctx.eval("IldangCalc.toejikSummaryText(IldangCalc.computeToejik({days:{after2026:152, from2020:100}}))")
+check("요약: 252일 충족", s1 == "퇴직공제금 예상 원금 1,866,400원 (적립 252일 · 252일 요건 충족)", s1)
+s2 = ctx.eval("IldangCalc.toejikSummaryText(IldangCalc.computeToejik({days:{after2026:1008}}))")
+check("요약: 1,008일 + 특별퇴직공제금", s2 == "퇴직공제금 예상 원금 8,265,600원 (적립 1,008일 · 252일 요건 충족) · 특별퇴직공제금 100,000원", s2)
+s3 = ctx.eval("IldangCalc.toejikSummaryText(IldangCalc.computeToejik({days:{after2026:100}}))")
+check("요약: 252일 미달", s3 == "퇴직공제금 예상 원금 820,000원 (적립 100일 · 252일까지 152일 남음)", s3)
+s4 = ctx.eval("IldangCalc.toejikSummaryText(IldangCalc.computeToejik({days:{after2026:252}}), IldangCalc.toejikInterest({principal:2066400, monthlyRate:0.38, months:12}))")
+check("요약: 참고 이자 포함", s4 == "퇴직공제금 예상 원금 2,066,400원 (적립 252일 · 252일 요건 충족) · 참고 이자 약 96,222원 (월 0.38% × 12개월)", s4)
+check("요약: 빈 결과는 빈 문장", ctx.eval("IldangCalc.toejikSummaryText(null)") == "", True)
+
+p1 = ctx.eval("IldangCalc.toejikParams({after2026:'152', from2020:'100'}, {age:'45', retired:true, monthlyRate:'0.38', months:'24'})")
+check("파라미터: 기본 이율은 생략", p1 == "a=152&b=100&age=45&st=1&mo=24", p1)
+check("파라미터: 0·빈값 생략", ctx.eval("IldangCalc.toejikParams({}, {})") == "", ctx.eval("IldangCalc.toejikParams({}, {})"))
+p2 = ctx.eval("IldangCalc.toejikParams({from2008:'10'}, {age:'', retired:false, monthlyRate:'0.5', months:''})")
+check("파라미터: 바꾼 이율·오래된 시기 포함", p2 == "f=10&rt=0.5", p2)
+pr = js("IldangCalc.parseToejikParams('?a=152&b=100&age=45&st=1&mo=24')")
+check("파싱: 시기별 일수", pr["days"]["after2026"] == 152 and pr["days"]["from2020"] == 100, pr)
+check("파싱: 빈 시기 0", pr["days"]["from1998"] == 0 and pr["days"]["y2007"] == 0, pr)
+check("파싱: 만 나이·퇴직", pr["age"] == 45 and pr["retired"] is True, pr)
+check("파싱: 이율 미지정 null·보관기간 24", pr["monthlyRate"] is None and pr["months"] == 24, pr)
+check("파싱: 다른 계산기 파라미터는 null", ctx.eval("IldangCalc.parseToejikParams('?w=200000&d=5') === null"), True)
+check("파싱: 빈 주소는 null", ctx.eval("IldangCalc.parseToejikParams('') === null"), True)
+pr2 = js("IldangCalc.parseToejikParams('?' + IldangCalc.toejikParams({after2026:'152', y2007:'3'}, {age:'61', retired:true, monthlyRate:'0.5', months:'10'}))")
+check("파라미터 왕복: 일수", pr2["days"]["after2026"] == 152 and pr2["days"]["y2007"] == 3, pr2)
+check("파라미터 왕복: 나이·퇴직·이율·개월", pr2["age"] == 61 and pr2["retired"] is True and pr2["monthlyRate"] == 0.5 and pr2["months"] == 10, pr2)
+
 print()
 if failures:
     print(f"실패 {len(failures)}건")

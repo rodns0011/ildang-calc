@@ -42,6 +42,8 @@
   /* 마지막 계산 결과 — 결과 복사에 사용 */
   var lastResult = null;
   var lastOpts = { employmentInsurance: true, pensionHealth: false };
+  /* 마지막 퇴직공제금 결과 — 결과 복사·공유에 사용 */
+  var lastToejik = null;
 
   /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
   function currentOpts(doc) {
@@ -224,14 +226,8 @@
     return renderIndex(doc);
   }
 
-  /* 결과 한 줄을 클립보드로 복사 */
-  function copyResult(doc) {
-    var status = doc.getElementById('copy-status');
-    if (!lastResult) {
-      setText(status, '먼저 일당을 입력해 주세요.');
-      return '';
-    }
-    var text = Calc.summaryText(lastResult);
+  /* 결과 한 줄을 클립보드로 복사 — 화면의 상태 문구 요소에 결과를 쓴다 */
+  function copyTextTo(doc, text, status) {
     var nav = root.navigator;
     if (nav && nav.clipboard && nav.clipboard.writeText) {
       nav.clipboard.writeText(text).then(function () {
@@ -246,6 +242,17 @@
         ? '복사했습니다.'
         : '브라우저가 복사를 지원하지 않습니다. 결과 문구를 직접 선택해 주세요.');
     }
+  }
+
+  /* 결과 한 줄을 클립보드로 복사 */
+  function copyResult(doc) {
+    var status = doc.getElementById('copy-status');
+    if (!lastResult) {
+      setText(status, '먼저 일당을 입력해 주세요.');
+      return '';
+    }
+    var text = Calc.summaryText(lastResult);
+    copyTextTo(doc, text, status);
     return text;
   }
 
@@ -368,13 +375,125 @@
   }
 
   /* ── 2. 퇴직공제금 계산기 ─────────────────────────────── */
-  function renderToejik(doc) {
-    var daysMap = {};
+  function toejikDaysMap(doc) {
+    var m = {};
     for (var i = 0; i < Calc.TOEJIK_TIERS.length; i++) {
       var tier = Calc.TOEJIK_TIERS[i];
       var input = doc.getElementById('t-' + tier.id);
-      daysMap[tier.id] = input ? input.value : 0;
+      m[tier.id] = input ? input.value : 0;
     }
+    return m;
+  }
+
+  /* 현재 입력 상태 — 공유 링크에 실어 보낸다 (만 나이·퇴직 여부·이율·보관기간) */
+  function currentToejikOpts(doc) {
+    var ageEl = doc.getElementById('t-age');
+    var stateEl = doc.getElementById('t-claim-status');
+    var rateEl = doc.getElementById('t-rate');
+    var monthsEl = doc.getElementById('t-months');
+    return {
+      age: ageEl ? ageEl.value : '',
+      retired: !!(stateEl && stateEl.value === 'retired'),
+      monthlyRate: rateEl ? rateEl.value : '',
+      months: monthsEl ? monthsEl.value : ''
+    };
+  }
+
+  /* 주소의 ?a=..&b=.. 를 입력값으로 되돌린다 (공유받은 퇴직공제금 링크) */
+  function applyToejikUrlParams(doc) {
+    var loc = root.location;
+    var parsed = Calc.parseToejikParams(loc && loc.search ? loc.search : '');
+    if (!parsed) return null;
+    for (var i = 0; i < Calc.TOEJIK_TIERS.length; i++) {
+      var id = Calc.TOEJIK_TIERS[i].id;
+      var el = doc.getElementById('t-' + id);
+      if (el) el.value = parsed.days[id] > 0 ? String(parsed.days[id]) : '';
+    }
+    var ageEl = doc.getElementById('t-age');
+    if (ageEl) ageEl.value = parsed.age === null ? '' : String(parsed.age);
+    var stateEl = doc.getElementById('t-claim-status');
+    if (stateEl) stateEl.value = parsed.retired ? 'retired' : 'working';
+    var rateEl = doc.getElementById('t-rate');
+    if (rateEl && parsed.monthlyRate !== null) rateEl.value = String(parsed.monthlyRate);
+    var monthsEl = doc.getElementById('t-months');
+    if (monthsEl) monthsEl.value = parsed.months === null ? '' : String(parsed.months);
+    return parsed;
+  }
+
+  /* 주소창을 지금 입력값으로 맞춘다 — 그 주소를 복사·공유하면 같은 입력이 열린다 */
+  function syncToejikUrl(doc) {
+    var loc = root.location;
+    var hist = root.history;
+    if (!loc || !hist || !hist.replaceState) return '';
+    var query = Calc.toejikParams(toejikDaysMap(doc), currentToejikOpts(doc));
+    var url = loc.pathname + (query ? '?' + query : '');
+    try {
+      hist.replaceState(null, '', url);
+    } catch (e) {
+      return '';
+    }
+    return url;
+  }
+
+  function toejikShareUrl(doc) {
+    var loc = root.location;
+    if (!loc) return '';
+    var origin = loc.origin || ((loc.protocol || 'https:') + '//' + (loc.host || 'rodns0011.github.io'));
+    var path = loc.pathname || '/ildang-calc/toejik.html';
+    var query = Calc.toejikParams(toejikDaysMap(doc), currentToejikOpts(doc));
+    return origin + path + (query ? '?' + query : '');
+  }
+
+  function copyToejikResult(doc) {
+    var status = doc.getElementById('t-copy-status');
+    if (!lastToejik) {
+      setText(status, '먼저 적립일수를 입력해 주세요.');
+      return '';
+    }
+    var text = Calc.toejikSummaryText(lastToejik.r, lastToejik.interest);
+    copyTextTo(doc, text, status);
+    return text;
+  }
+
+  /* 결과 공유 — 휴대폰은 공유 시트(카톡 등), 지원하지 않으면 결과와 링크를 복사 */
+  function shareToejikResult(doc) {
+    var status = doc.getElementById('t-share-status');
+    if (!lastToejik) {
+      setText(status, '먼저 적립일수를 입력해 주세요.');
+      return '';
+    }
+    var url = toejikShareUrl(doc);
+    var text = Calc.toejikSummaryText(lastToejik.r, lastToejik.interest);
+    var nav = root.navigator;
+
+    if (nav && nav.share) {
+      nav.share({ title: '건설근로자 퇴직공제금 계산 결과', text: text, url: url }).then(function () {
+        setText(status, '공유했습니다.');
+      }, function () {
+        setText(status, '');
+      });
+      return url;
+    }
+
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      nav.clipboard.writeText(text + ' ' + url).then(function () {
+        setText(status, '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.');
+      }, function () {
+        setText(status, fallbackCopy(doc, text + ' ' + url)
+          ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+          : '복사하지 못했습니다. 주소창의 링크를 직접 복사해 주세요.');
+      });
+      return url;
+    }
+
+    setText(status, fallbackCopy(doc, text + ' ' + url)
+      ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+      : '주소창의 링크를 복사하면 같은 결과가 열립니다.');
+    return url;
+  }
+
+  function renderToejik(doc) {
+    var daysMap = toejikDaysMap(doc);
     var r = Calc.computeToejik({ days: daysMap });
 
     setText(doc.getElementById('t-principal'), Calc.formatWon(r.principal) + '원');
@@ -430,14 +549,14 @@
 
     /* 월복리 이자 참고 추정 — 평균 보관기간 기준 근사치 */
     var interestEl = doc.getElementById('t-interest-out');
+    var rateEl = doc.getElementById('t-rate');
+    var monthsEl = doc.getElementById('t-months');
+    var est = Calc.toejikInterest({
+      principal: r.principal,
+      monthlyRate: rateEl ? rateEl.value : '',
+      months: monthsEl ? monthsEl.value : ''
+    });
     if (interestEl) {
-      var rateEl = doc.getElementById('t-rate');
-      var monthsEl = doc.getElementById('t-months');
-      var est = Calc.toejikInterest({
-        principal: r.principal,
-        monthlyRate: rateEl ? rateEl.value : '',
-        months: monthsEl ? monthsEl.value : ''
-      });
       if (!est.known) {
         interestEl.textContent = r.principal > 0
           ? '평균 보관기간(개월)을 입력하면 월 기준이자율 ' + est.monthlyRate + '%(연환산 약 ' + est.annualRate + '%) 기준 참고 이자와 합계를 보여 줍니다.'
@@ -451,6 +570,9 @@
         addClass(interestEl, 'ok');
       }
     }
+
+    lastToejik = { r: r, interest: est };
+    syncToejikUrl(doc);
 
     /* 구간별 내역 */
     var table = doc.getElementById('t-breakdown');
@@ -506,6 +628,15 @@
         x.addEventListener('change', function () { renderToejik(doc); });
       }
     }
+    var copyBtn = doc.getElementById('t-copy-result');
+    if (copyBtn && copyBtn.addEventListener) {
+      copyBtn.addEventListener('click', function () { copyToejikResult(doc); });
+    }
+    var shareBtn = doc.getElementById('t-share-result');
+    if (shareBtn && shareBtn.addEventListener) {
+      shareBtn.addEventListener('click', function () { shareToejikResult(doc); });
+    }
+    applyToejikUrlParams(doc);
     renderToejik(doc);
   }
 
@@ -677,8 +808,12 @@
     applyPreset: applyPreset,
     copyResult: copyResult,
     shareResult: shareResult,
+    copyToejikResult: copyToejikResult,
+    shareToejikResult: shareToejikResult,
     applyUrlParams: applyUrlParams,
     syncUrl: syncUrl,
+    applyToejikUrlParams: applyToejikUrlParams,
+    syncToejikUrl: syncToejikUrl,
     lastResult: function () { return lastResult; },
     init: init
   };
