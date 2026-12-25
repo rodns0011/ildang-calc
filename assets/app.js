@@ -44,6 +44,8 @@
   var lastOpts = { employmentInsurance: true, pensionHealth: false };
   /* 마지막 퇴직공제금 결과 — 결과 복사·공유에 사용 */
   var lastToejik = null;
+  /* 마지막 퇴직금 결과 — 결과 복사·공유에 사용 */
+  var lastSeverance = null;
 
   /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
   function currentOpts(doc) {
@@ -641,6 +643,116 @@
   }
 
   /* ── 4. 일용직 퇴직금 계산기 ───────────────────────────── */
+  /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
+  function currentSeveranceOpts(doc) {
+    var wageEl = doc.getElementById('sev-wage');
+    var serviceEl = doc.getElementById('sev-service');
+    var workDaysEl = doc.getElementById('sev-workdays');
+    var totalEl = doc.getElementById('sev-wagetotal');
+    var periodEl = doc.getElementById('sev-period');
+    var under15El = doc.getElementById('sev-under15');
+    return {
+      dayWage: wageEl ? wageEl.value : '',
+      serviceDays: serviceEl ? serviceEl.value : '',
+      workDays3m: workDaysEl ? workDaysEl.value : '',
+      wageTotal3m: totalEl ? totalEl.value : '',
+      periodDays: periodEl ? periodEl.value : '92',
+      under15h: isChecked(under15El)
+    };
+  }
+
+  /* 주소의 ?sevw=..&sevs=.. 를 입력값으로 되돌린다 (공유받은 퇴직금 링크) */
+  function applySeveranceUrlParams(doc) {
+    var loc = root.location;
+    var parsed = Calc.parseSeveranceParams(loc && loc.search ? loc.search : '');
+    if (!parsed) return null;
+    var wageEl = doc.getElementById('sev-wage');
+    if (wageEl) wageEl.value = String(parsed.dayWage);
+    var serviceEl = doc.getElementById('sev-service');
+    if (serviceEl) serviceEl.value = String(parsed.serviceDays);
+    var workDaysEl = doc.getElementById('sev-workdays');
+    if (workDaysEl) workDaysEl.value = String(parsed.workDays3m);
+    var totalEl = doc.getElementById('sev-wagetotal');
+    if (totalEl) totalEl.value = parsed.wageTotal3m > 0 ? String(parsed.wageTotal3m) : '';
+    var periodEl = doc.getElementById('sev-period');
+    if (periodEl) periodEl.value = String(parsed.periodDays);
+    var under15El = doc.getElementById('sev-under15');
+    if (under15El) under15El.checked = parsed.under15h;
+    return parsed;
+  }
+
+  /* 주소창을 지금 입력값으로 맞춘다 — 그 주소를 복사·공유하면 같은 입력이 열린다 */
+  function syncSeveranceUrl(doc) {
+    var loc = root.location;
+    var hist = root.history;
+    if (!loc || !hist || !hist.replaceState) return '';
+    var query = Calc.severanceParams(currentSeveranceOpts(doc));
+    var url = loc.pathname + (query ? '?' + query : '');
+    try {
+      hist.replaceState(null, '', url);
+    } catch (e) {
+      return '';
+    }
+    return url;
+  }
+
+  function severanceShareUrl(doc) {
+    var loc = root.location;
+    if (!loc) return '';
+    var origin = loc.origin || ((loc.protocol || 'https:') + '//' + (loc.host || 'rodns0011.github.io'));
+    var path = loc.pathname || '/ildang-calc/toejikgeum.html';
+    var query = Calc.severanceParams(currentSeveranceOpts(doc));
+    return origin + path + (query ? '?' + query : '');
+  }
+
+  function copySeveranceResult(doc) {
+    var status = doc.getElementById('s-copy-status');
+    var text = Calc.severanceSummaryText(lastSeverance);
+    if (!text) {
+      setText(status, '먼저 일당을 입력해 주세요.');
+      return '';
+    }
+    copyTextTo(doc, text, status);
+    return text;
+  }
+
+  /* 결과 공유 — 휴대폰은 공유 시트(카톡 등), 지원하지 않으면 결과와 링크를 복사 */
+  function shareSeveranceResult(doc) {
+    var status = doc.getElementById('s-share-status');
+    var text = Calc.severanceSummaryText(lastSeverance);
+    if (!text) {
+      setText(status, '먼저 일당을 입력해 주세요.');
+      return '';
+    }
+    var url = severanceShareUrl(doc);
+    var nav = root.navigator;
+
+    if (nav && nav.share) {
+      nav.share({ title: '일용직 퇴직금 계산 결과', text: text, url: url }).then(function () {
+        setText(status, '공유했습니다.');
+      }, function () {
+        setText(status, '');
+      });
+      return url;
+    }
+
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      nav.clipboard.writeText(text + ' ' + url).then(function () {
+        setText(status, '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.');
+      }, function () {
+        setText(status, fallbackCopy(doc, text + ' ' + url)
+          ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+          : '복사하지 못했습니다. 주소창의 링크를 직접 복사해 주세요.');
+      });
+      return url;
+    }
+
+    setText(status, fallbackCopy(doc, text + ' ' + url)
+      ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+      : '주소창의 링크를 복사하면 같은 결과가 열립니다.');
+    return url;
+  }
+
   function renderSeverance(doc) {
     var dayWageEl = doc.getElementById('sev-wage');
     var workDaysEl = doc.getElementById('sev-workdays');
@@ -697,6 +809,8 @@
         notes.appendChild(li);
       }
     }
+    lastSeverance = r;
+    syncSeveranceUrl(doc);
     return r;
   }
 
@@ -708,6 +822,15 @@
       el.addEventListener('input', function () { renderSeverance(doc); });
       el.addEventListener('change', function () { renderSeverance(doc); });
     }
+    var copyBtn = doc.getElementById('s-copy-result');
+    if (copyBtn && copyBtn.addEventListener) {
+      copyBtn.addEventListener('click', function () { copySeveranceResult(doc); });
+    }
+    var shareBtn = doc.getElementById('s-share-result');
+    if (shareBtn && shareBtn.addEventListener) {
+      shareBtn.addEventListener('click', function () { shareSeveranceResult(doc); });
+    }
+    applySeveranceUrlParams(doc);
     renderSeverance(doc);
   }
 
@@ -810,10 +933,14 @@
     shareResult: shareResult,
     copyToejikResult: copyToejikResult,
     shareToejikResult: shareToejikResult,
+    copySeveranceResult: copySeveranceResult,
+    shareSeveranceResult: shareSeveranceResult,
     applyUrlParams: applyUrlParams,
     syncUrl: syncUrl,
     applyToejikUrlParams: applyToejikUrlParams,
     syncToejikUrl: syncToejikUrl,
+    applySeveranceUrlParams: applySeveranceUrlParams,
+    syncSeveranceUrl: syncSeveranceUrl,
     lastResult: function () { return lastResult; },
     init: init
   };

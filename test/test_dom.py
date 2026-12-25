@@ -511,6 +511,75 @@ check("입력 없이 복사하면 0원 요약", share2["empty_copy"],
       "퇴직공제금 예상 원금 0원 (적립 0일)")
 check("퇴직공제금 복사·공유 버튼", ('id="t-copy-result"' in toejik_html and 'id="t-share-result"' in toejik_html), True)
 
+print("== toejikgeum.html 결과 복사·공유 (입력값 링크) ==")
+SEVERANCE_SHARE_SCENARIO = r"""
+var OUT = {};
+var doc = window.document;
+window.history = { urls: [], replaceState: function (a, b, url) { this.urls.push(String(url)); } };
+window.location = { origin: 'https://rodns0011.github.io', pathname: '/ildang-calc/toejikgeum.html',
+                   host: 'rodns0011.github.io', protocol: 'https:',
+                   search: '?sevw=200000&sevs=400&sevd=60&sevt=19000000&sevp=91' };
+var sharedPayload = null, copiedText = null;
+window.navigator = {
+  share: function (p) { sharedPayload = p; return { then: function (ok) { ok(); return this; } }; },
+  clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } }
+};
+
+IldangApp.initSeverance(doc);
+OUT.url_wage = String(g('sev-wage').value);
+OUT.url_service = String(g('sev-service').value);
+OUT.url_workdays = String(g('sev-workdays').value);
+OUT.url_total = String(g('sev-wagetotal').value);
+OUT.url_period = String(g('sev-period').value);
+OUT.amount = txt('sev-amount');
+OUT.applied = txt('sev-applied');
+OUT.synced = window.history.urls.length ? window.history.urls[window.history.urls.length - 1] : '';
+
+var url = IldangApp.shareSeveranceResult(doc);
+OUT.share_url = url;
+OUT.share_title = sharedPayload ? sharedPayload.title : '';
+OUT.share_text = sharedPayload ? sharedPayload.text : '';
+OUT.share_link = sharedPayload ? sharedPayload.url : '';
+OUT.share_status = txt('s-share-status');
+
+OUT.copy_text = IldangApp.copySeveranceResult(doc);
+OUT.copy_status = txt('s-copy-status');
+
+// 공유 시트가 없는 브라우저: 결과 + 링크를 복사
+window.navigator = { clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } } };
+IldangApp.shareSeveranceResult(doc);
+OUT.copied_has_url = copiedText ? copiedText.indexOf('https://rodns0011.github.io/ildang-calc/toejikgeum.html?sevw=200000&sevs=400&sevd=60&sevt=19000000&sevp=91') >= 0 : false;
+OUT.fallback_status = txt('s-share-status');
+
+// 입력이 없을 때 복사
+window.navigator = {};
+g('sev-wage').value = '';
+IldangApp.renderSeverance(doc);
+OUT.empty_copy = IldangApp.copySeveranceResult(doc);
+OUT.empty_status = txt('s-copy-status');
+"""
+
+share3 = run(toejikgeum_html, ids_of(toejikgeum_html), [], SEVERANCE_SHARE_SCENARIO)
+check("링크로 열면 일당 복원", share3["url_wage"], "200000")
+check("링크로 열면 재직일수 복원", share3["url_service"], "400")
+check("링크로 열면 3개월 근무일수 복원", share3["url_workdays"], "60")
+check("링크로 열면 3개월 임금총액 복원", share3["url_total"], "19000000")
+check("링크로 열면 3개월 총일수 복원", share3["url_period"], "91")
+check("링크로 열면 퇴직금 재계산", share3["amount"], "6,864,361원")
+check("링크로 열면 적용 임금 재계산", share3["applied"], "208,791원")
+check("주소창 동기화", share3["synced"], "/ildang-calc/toejikgeum.html?sevw=200000&sevs=400&sevd=60&sevt=19000000&sevp=91")
+check("공유 링크에 입력값 포함", share3["share_url"], "https://rodns0011.github.io/ildang-calc/toejikgeum.html?sevw=200000&sevs=400&sevd=60&sevt=19000000&sevp=91")
+check("공유 제목", share3["share_title"], "일용직 퇴직금 계산 결과")
+check("공유 본문", share3["share_text"], "일당 200,000원 · 재직 1년 35일 → 예상 퇴직금 6,864,361원 (적용 1일 임금 208,791원)")
+check("공유 완료 안내", share3["share_status"], "공유했습니다.")
+check("복사 문장", share3["copy_text"], "일당 200,000원 · 재직 1년 35일 → 예상 퇴직금 6,864,361원 (적용 1일 임금 208,791원)")
+check("복사 완료 안내", share3["copy_status"], "복사했습니다.")
+check("공유 미지원 시 링크 복사", share3["copied_has_url"], True)
+check("공유 미지원 안내", "복사했습니다" in share3["fallback_status"], True)
+check("입력 없이 복사하면 빈 문장", share3["empty_copy"], "")
+check("입력 없이 복사 안내 문구", share3["empty_status"], "먼저 일당을 입력해 주세요.")
+check("퇴직금 복사·공유 버튼", ('id="s-copy-result"' in toejikgeum_html and 'id="s-share-result"' in toejikgeum_html), True)
+
 print("== insurance.html 요소 연결 ==")
 INSURANCE_SCENARIO = r"""
 var OUT = {};

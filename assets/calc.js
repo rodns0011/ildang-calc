@@ -386,6 +386,60 @@
       ' → 예상 퇴직금 ' + formatWon(r.severance) + '원 (적용 1일 임금 ' + formatWon(r.appliedWage) + '원)';
   }
 
+  /* 퇴직금 결과를 링크로 공유하기 위한 주소 파라미터
+   * (?sevw=200000&sevs=400&sevd=60&sevt=19000000&sevp=91&sevu=1) — 빈값·기본값(총일수 92일)은 뺀다.
+   *  sevw 일당 · sevs 계속근로일수 · sevd 최근 3개월 근무일수 · sevt 3개월 임금총액(선택)
+   *  sevp 3개월 총일수(89~92, 기본 92) · sevu 최근 4주 평균 주 15시간 미만 기간 있음 */
+  function severanceParams(opts) {
+    var o = opts || {};
+    var parts = [
+      'sevw=' + clampInt(o.dayWage, 0, 10000000, 0),
+      'sevs=' + clampInt(o.serviceDays, 0, 36500, 0),
+      'sevd=' + clampInt(o.workDays3m, 0, 92, 60)
+    ];
+    var total = Math.max(0, Math.floor(num(o.wageTotal3m, 0)));
+    if (total > 0) parts.push('sevt=' + total);
+    var period = clampInt(o.periodDays, 89, 92, 92);
+    if (period !== 92) parts.push('sevp=' + period);
+    if (o.under15h) parts.push('sevu=1');
+    return parts.join('&');
+  }
+
+  /* 공유받은 퇴직금 링크의 파라미터를 입력값으로 되돌린다. 해당 항목이 없으면 null */
+  function parseSeveranceParams(search) {
+    var q = String(search || '');
+    var at = q.indexOf('?');
+    if (at >= 0) q = q.slice(at + 1);
+    at = q.indexOf('#');
+    if (at >= 0) q = q.slice(0, at);
+    if (!q) return null;
+
+    var map = {};
+    var pairs = q.split('&');
+    for (var i = 0; i < pairs.length; i++) {
+      if (!pairs[i]) continue;
+      var eq = pairs[i].indexOf('=');
+      if (eq < 0) continue;
+      map[decodeURIComponent(pairs[i].slice(0, eq))] = decodeURIComponent(pairs[i].slice(eq + 1));
+    }
+
+    var keys = ['sevw', 'sevs', 'sevd', 'sevt', 'sevp', 'sevu'];
+    var found = false;
+    for (var k = 0; k < keys.length; k++) {
+      if (map[keys[k]] !== undefined) { found = true; break; }
+    }
+    if (!found) return null;
+
+    return {
+      dayWage: clampInt(map.sevw === undefined ? 0 : map.sevw, 0, 10000000, 0),
+      serviceDays: clampInt(map.sevs === undefined ? 0 : map.sevs, 0, 36500, 0),
+      workDays3m: clampInt(map.sevd === undefined ? 60 : map.sevd, 0, 92, 60),
+      wageTotal3m: Math.max(0, Math.floor(num(map.sevt === undefined ? 0 : map.sevt, 0))),
+      periodDays: clampInt(map.sevp === undefined ? 92 : map.sevp, 89, 92, 92),
+      under15h: map.sevu === '1'
+    };
+  }
+
   /* 계산 과정 보기 — 화면 결과를 단계별 식으로 풀어 쓴다 */
   function explainPay(r) {
     if (!r) return [];
@@ -738,6 +792,8 @@
     insuranceSummaryText: insuranceSummaryText,
     computeSeverance: computeSeverance,
     severanceSummaryText: severanceSummaryText,
+    severanceParams: severanceParams,
+    parseSeveranceParams: parseSeveranceParams,
     explainPay: explainPay,
     computeToejik: computeToejik,
     toejikClaim: toejikClaim,

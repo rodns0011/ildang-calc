@@ -250,11 +250,16 @@ def main():
             print(f"  PASS  {card} — {w}×{h}, {path.stat().st_size:,} bytes")
 
     print("== 결과 공유 UI ==")
-    for share_name in ["index.html", "toejik.html"]:
+    share_pages = {
+        "index.html": ("share-result", "copy-result"),
+        "toejik.html": ("t-share-result", "t-copy-result"),
+        "toejikgeum.html": ("s-share-result", "s-copy-result"),
+    }
+    for share_name, (share_id, copy_id) in share_pages.items():
         share_html = (BASE / share_name).read_text(encoding="utf-8")
-        if 'id="share-result"' not in share_html and 'id="t-share-result"' not in share_html:
+        if f'id="{share_id}"' not in share_html:
             fail(f"{share_name}: 결과 공유 버튼 없음")
-        elif 'id="copy-result"' not in share_html and 'id="t-copy-result"' not in share_html:
+        elif f'id="{copy_id}"' not in share_html:
             fail(f"{share_name}: 결과 복사 버튼 없음")
         else:
             print(f"  PASS  {share_name} — 결과 복사·공유 버튼")
