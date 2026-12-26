@@ -46,7 +46,7 @@
     "일용직 월 8일 가입 기준 안내"
   ],
   "datePublished": "2026-12-08",
-  "dateModified": "2026-12-16",
+  "dateModified": "2026-12-26",
   "publisher": { "@type": "Organization", "name": "일당계산소", "url": "https://rodns0011.github.io/ildang-calc/" }
 }
 </script>
@@ -231,6 +231,13 @@
           </tbody>
         </table>
       </div>
+      <div class="result-actions">
+        <button type="button" class="btn-copy" id="i-copy-result">결과 복사</button>
+        <button type="button" class="btn-share" id="i-share-result">결과 공유</button>
+        <span class="copy-status" id="i-copy-status" role="status" aria-live="polite"></span>
+        <span class="copy-status" id="i-share-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="small" style="margin:6px 0 0">‘결과 복사’는 계산 한 줄을, ‘결과 공유’는 입력한 값(월 보수·국민연금·건강보험 가입 여부)이 담긴 링크를 함께 보냅니다. 받은 사람은 같은 값으로 바로 다시 계산됩니다.</p>
       <p class="small" id="ins-basis" style="margin:12px 0 0">월 보수를 입력하면 4대보험료와 공제 후 금액을 계산합니다.</p>
       <ul class="notes" id="ins-notes"></ul>
       <p class="small mb-0" style="margin-top:14px">산재보험료는 사업주가 전액 부담하므로 근로자 공제에 넣지 않았습니다. 결과는 법령상 요율로 계산한 추정치이며, 실제 고지는 사업장이 신고한 보수월액·기준소득월액에 따라 달라집니다.</p>

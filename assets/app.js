@@ -46,6 +46,8 @@
   var lastToejik = null;
   /* 마지막 퇴직금 결과 — 결과 복사·공유에 사용 */
   var lastSeverance = null;
+  /* 마지막 4대보험 결과 — 결과 복사·공유에 사용 */
+  var lastInsurance = null;
 
   /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
   function currentOpts(doc) {
@@ -835,6 +837,100 @@
   }
 
   /* ── 3. 4대보험료 계산기 ───────────────────────────────── */
+  /* 현재 입력 상태 — 공유 링크에 실어 보낸다 */
+  function currentInsuranceOpts(doc) {
+    var wageEl = doc.getElementById('ins-wage');
+    var enrolledEl = doc.getElementById('ins-enrolled');
+    return {
+      monthlyWage: wageEl ? wageEl.value : '',
+      insured: enrolledEl ? isChecked(enrolledEl) : true
+    };
+  }
+
+  /* 주소의 ?insw=..&inse=0 를 입력값으로 되돌린다 (공유받은 4대보험 링크) */
+  function applyInsuranceUrlParams(doc) {
+    var loc = root.location;
+    var parsed = Calc.parseInsuranceParams(loc && loc.search ? loc.search : '');
+    if (!parsed) return null;
+    var wageEl = doc.getElementById('ins-wage');
+    if (wageEl) wageEl.value = String(parsed.monthlyWage);
+    var enrolledEl = doc.getElementById('ins-enrolled');
+    if (enrolledEl) enrolledEl.checked = parsed.insured;
+    return parsed;
+  }
+
+  /* 주소창을 지금 입력값으로 맞춘다 — 그 주소를 복사·공유하면 같은 입력이 열린다 */
+  function syncInsuranceUrl(doc) {
+    var loc = root.location;
+    var hist = root.history;
+    if (!loc || !hist || !hist.replaceState) return '';
+    var query = Calc.insuranceParams(currentInsuranceOpts(doc));
+    var url = loc.pathname + (query ? '?' + query : '');
+    try {
+      hist.replaceState(null, '', url);
+    } catch (e) {
+      return '';
+    }
+    return url;
+  }
+
+  function insuranceShareUrl(doc) {
+    var loc = root.location;
+    if (!loc) return '';
+    var origin = loc.origin || ((loc.protocol || 'https:') + '//' + (loc.host || 'rodns0011.github.io'));
+    var path = loc.pathname || '/ildang-calc/insurance.html';
+    var query = Calc.insuranceParams(currentInsuranceOpts(doc));
+    return origin + path + (query ? '?' + query : '');
+  }
+
+  function copyInsuranceResult(doc) {
+    var status = doc.getElementById('i-copy-status');
+    var text = Calc.insuranceSummaryText(lastInsurance);
+    if (!text) {
+      setText(status, '먼저 월 보수를 입력해 주세요.');
+      return '';
+    }
+    copyTextTo(doc, text, status);
+    return text;
+  }
+
+  /* 결과 공유 — 휴대폰은 공유 시트(카톡 등), 지원하지 않으면 결과와 링크를 복사 */
+  function shareInsuranceResult(doc) {
+    var status = doc.getElementById('i-share-status');
+    var text = Calc.insuranceSummaryText(lastInsurance);
+    if (!text) {
+      setText(status, '먼저 월 보수를 입력해 주세요.');
+      return '';
+    }
+    var url = insuranceShareUrl(doc);
+    var nav = root.navigator;
+
+    if (nav && nav.share) {
+      nav.share({ title: '일용직 4대보험 계산 결과', text: text, url: url }).then(function () {
+        setText(status, '공유했습니다.');
+      }, function () {
+        setText(status, '');
+      });
+      return url;
+    }
+
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      nav.clipboard.writeText(text + ' ' + url).then(function () {
+        setText(status, '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.');
+      }, function () {
+        setText(status, fallbackCopy(doc, text + ' ' + url)
+          ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+          : '복사하지 못했습니다. 주소창의 링크를 직접 복사해 주세요.');
+      });
+      return url;
+    }
+
+    setText(status, fallbackCopy(doc, text + ' ' + url)
+      ? '공유할 수 없는 브라우저라 결과와 링크를 복사했습니다.'
+      : '주소창의 링크를 복사하면 같은 결과가 열립니다.');
+    return url;
+  }
+
   function renderInsurance(doc) {
     var wageEl = doc.getElementById('ins-wage');
     var enrolledEl = doc.getElementById('ins-enrolled');
@@ -879,6 +975,8 @@
         notes.appendChild(li);
       }
     }
+    lastInsurance = r;
+    syncInsuranceUrl(doc);
     return r;
   }
 
@@ -907,6 +1005,15 @@
       watched[k].addEventListener(eventName, function () { renderInsurance(doc); });
       watched[k].addEventListener((eventName === 'input') ? 'change' : 'input', function () { renderInsurance(doc); });
     }
+    var copyBtn = doc.getElementById('i-copy-result');
+    if (copyBtn && copyBtn.addEventListener) {
+      copyBtn.addEventListener('click', function () { copyInsuranceResult(doc); });
+    }
+    var shareBtn = doc.getElementById('i-share-result');
+    if (shareBtn && shareBtn.addEventListener) {
+      shareBtn.addEventListener('click', function () { shareInsuranceResult(doc); });
+    }
+    applyInsuranceUrlParams(doc);
     renderInsurance(doc);
   }
 
@@ -935,12 +1042,16 @@
     shareToejikResult: shareToejikResult,
     copySeveranceResult: copySeveranceResult,
     shareSeveranceResult: shareSeveranceResult,
+    copyInsuranceResult: copyInsuranceResult,
+    shareInsuranceResult: shareInsuranceResult,
     applyUrlParams: applyUrlParams,
     syncUrl: syncUrl,
     applyToejikUrlParams: applyToejikUrlParams,
     syncToejikUrl: syncToejikUrl,
     applySeveranceUrlParams: applySeveranceUrlParams,
     syncSeveranceUrl: syncSeveranceUrl,
+    applyInsuranceUrlParams: applyInsuranceUrlParams,
+    syncInsuranceUrl: syncInsuranceUrl,
     lastResult: function () { return lastResult; },
     init: init
   };

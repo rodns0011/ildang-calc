@@ -306,6 +306,44 @@
       formatWon(r.net) + '원, 실효 ' + r.effectiveRate + '%)';
   }
 
+  /* 4대보험 결과를 링크로 공유하기 위한 주소 파라미터
+   * (?insw=2000000&inse=0) — 월 보수는 항상, 국민연금·건강보험 가입 해제(inse=0)는 체크를 풀었을 때만 싣는다.
+   *  insw 월 보수(세전) · inse 국민연금·건강보험 미가입(기본 가입) */
+  function insuranceParams(opts) {
+    var o = opts || {};
+    var parts = ['insw=' + clampInt(o.monthlyWage, 0, 100000000, 0)];
+    if (o.insured === false) parts.push('inse=0');
+    return parts.join('&');
+  }
+
+  /* 공유받은 4대보험 링크의 파라미터를 입력값으로 되돌린다. 월 보수가 없으면 null */
+  function parseInsuranceParams(search) {
+    var q = String(search || '');
+    var at = q.indexOf('?');
+    if (at >= 0) q = q.slice(at + 1);
+    at = q.indexOf('#');
+    if (at >= 0) q = q.slice(0, at);
+    if (!q) return null;
+
+    var map = {};
+    var pairs = q.split('&');
+    for (var i = 0; i < pairs.length; i++) {
+      if (!pairs[i]) continue;
+      var eq = pairs[i].indexOf('=');
+      if (eq < 0) continue;
+      map[decodeURIComponent(pairs[i].slice(0, eq))] = decodeURIComponent(pairs[i].slice(eq + 1));
+    }
+
+    if (map.insw === undefined || map.insw === '') return null;
+    var wage = num(map.insw, NaN);
+    if (isNaN(wage) || wage < 0) return null;
+
+    return {
+      monthlyWage: clampInt(wage, 0, 100000000, 0),
+      insured: map.inse !== '0'
+    };
+  }
+
   /* 일용직·일급제 퇴직금 (2026년 기준)
    * opts = { dayWage, workDays3m, periodDays(89~92), serviceDays, wageTotal3m, under15h }
    *  - dayWage: 1일 통상임금(일급제라면 일당)
@@ -790,6 +828,8 @@
     computePay: computePay,
     computeInsurance: computeInsurance,
     insuranceSummaryText: insuranceSummaryText,
+    insuranceParams: insuranceParams,
+    parseInsuranceParams: parseInsuranceParams,
     computeSeverance: computeSeverance,
     severanceSummaryText: severanceSummaryText,
     severanceParams: severanceParams,

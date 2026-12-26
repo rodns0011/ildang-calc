@@ -580,6 +580,69 @@ check("입력 없이 복사하면 빈 문장", share3["empty_copy"], "")
 check("입력 없이 복사 안내 문구", share3["empty_status"], "먼저 일당을 입력해 주세요.")
 check("퇴직금 복사·공유 버튼", ('id="s-copy-result"' in toejikgeum_html and 'id="s-share-result"' in toejikgeum_html), True)
 
+print("== insurance.html 결과 복사·공유 (입력값 링크) ==")
+INSURANCE_SHARE_SCENARIO = r"""
+var OUT = {};
+var doc = window.document;
+window.history = { urls: [], replaceState: function (a, b, url) { this.urls.push(String(url)); } };
+window.location = { origin: 'https://rodns0011.github.io', pathname: '/ildang-calc/insurance.html',
+                   host: 'rodns0011.github.io', protocol: 'https:',
+                   search: '?insw=3000000&inse=0' };
+var sharedPayload = null, copiedText = null;
+window.navigator = {
+  share: function (p) { sharedPayload = p; return { then: function (ok) { ok(); return this; } }; },
+  clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } }
+};
+
+IldangApp.initInsurance(doc);
+OUT.url_wage = String(g('ins-wage').value);
+OUT.url_enrolled = g('ins-enrolled').checked;
+OUT.total = txt('ins-total');
+OUT.net = txt('ins-net');
+OUT.synced = window.history.urls.length ? window.history.urls[window.history.urls.length - 1] : '';
+
+var url = IldangApp.shareInsuranceResult(doc);
+OUT.share_url = url;
+OUT.share_title = sharedPayload ? sharedPayload.title : '';
+OUT.share_text = sharedPayload ? sharedPayload.text : '';
+OUT.share_link = sharedPayload ? sharedPayload.url : '';
+OUT.share_status = txt('i-share-status');
+
+OUT.copy_text = IldangApp.copyInsuranceResult(doc);
+OUT.copy_status = txt('i-copy-status');
+
+// 공유 시트가 없는 브라우저: 결과 + 링크를 복사
+window.navigator = { clipboard: { writeText: function (t) { copiedText = t; return { then: function (ok) { ok(); return this; } }; } } };
+IldangApp.shareInsuranceResult(doc);
+OUT.copied_has_url = copiedText ? copiedText.indexOf('https://rodns0011.github.io/ildang-calc/insurance.html?insw=3000000&inse=0') >= 0 : false;
+OUT.fallback_status = txt('i-share-status');
+
+// 입력이 없을 때 복사
+window.navigator = {};
+g('ins-wage').value = '';
+IldangApp.renderInsurance(doc);
+OUT.empty_copy = IldangApp.copyInsuranceResult(doc);
+OUT.empty_status = txt('i-copy-status');
+"""
+
+share4 = run(insurance_html, ids_of(insurance_html), [], INSURANCE_SHARE_SCENARIO)
+check("링크로 열면 월 보수 복원", share4["url_wage"], "3000000")
+check("링크로 열면 가입 체크 해제 복원", share4["url_enrolled"], False)
+check("링크로 열면 부담 합계 재계산", share4["total"], "27,000원")
+check("링크로 열면 공제 후 재계산", share4["net"], "2,973,000원")
+check("주소창 동기화", share4["synced"], "/ildang-calc/insurance.html?insw=3000000&inse=0")
+check("공유 링크에 입력값 포함", share4["share_url"], "https://rodns0011.github.io/ildang-calc/insurance.html?insw=3000000&inse=0")
+check("공유 제목", share4["share_title"], "일용직 4대보험 계산 결과")
+check("공유 본문", share4["share_text"], "월 보수 3,000,000원 · 국민연금·건강보험 미가입 · 고용보험 포함 → 근로자 부담 27,000원 (공제 후 2,973,000원, 실효 0.9%)")
+check("공유 완료 안내", share4["share_status"], "공유했습니다.")
+check("복사 문장", share4["copy_text"], "월 보수 3,000,000원 · 국민연금·건강보험 미가입 · 고용보험 포함 → 근로자 부담 27,000원 (공제 후 2,973,000원, 실효 0.9%)")
+check("복사 완료 안내", share4["copy_status"], "복사했습니다.")
+check("공유 미지원 시 링크 복사", share4["copied_has_url"], True)
+check("공유 미지원 안내", "복사했습니다" in share4["fallback_status"], True)
+check("입력 없이 복사하면 빈 문장", share4["empty_copy"], "")
+check("입력 없이 복사 안내 문구", share4["empty_status"], "먼저 월 보수를 입력해 주세요.")
+check("4대보험 복사·공유 버튼", ('id="i-copy-result"' in insurance_html and 'id="i-share-result"' in insurance_html), True)
+
 print("== insurance.html 요소 연결 ==")
 INSURANCE_SCENARIO = r"""
 var OUT = {};

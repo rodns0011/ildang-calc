@@ -254,6 +254,7 @@ def main():
         "index.html": ("share-result", "copy-result"),
         "toejik.html": ("t-share-result", "t-copy-result"),
         "toejikgeum.html": ("s-share-result", "s-copy-result"),
+        "insurance.html": ("i-share-result", "i-copy-result"),
     }
     for share_name, (share_id, copy_id) in share_pages.items():
         share_html = (BASE / share_name).read_text(encoding="utf-8")
